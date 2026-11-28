@@ -395,7 +395,7 @@ npm run dev
 
 Vite listens on `http://localhost:5173` and proxies API requests to Flask. Set `VITE_API_URL` to the Flask origin when deploying the frontend separately.
 
-The crop form uses [Open-Meteo](https://open-meteo.com/) and its [non-commercial API](https://open-meteo.com/en/terms) for city temperature lookups by default. To use OpenWeather for temperature lookups and enable the five-day forecast, configure `VITE_OPENWEATHER_API_KEY` with a key intended for browser requests. For local development, put it in `frontend/.env.local` and restart Vite.
+City temperature lookups and the five-day forecast use the [Open-Meteo non-commercial API](https://open-meteo.com/en/terms) by default. To use OpenWeather instead, configure `VITE_OPENWEATHER_API_KEY` with a key intended for browser requests. For local development, put it in `frontend/.env.local` and restart Vite.
 
 Run `npm run build` in `frontend` to produce the static bundle in `frontend/dist`.
 
