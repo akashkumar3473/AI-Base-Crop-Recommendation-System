@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { API_URL, WEATHER_API_KEY } from '../config';
+import { API_URL } from '../config';
+import { getCurrentWeather } from '../currentWeather';
 
 const cropImages = {
     rice: 'https://images.unsplash.com/photo-1536053296406-53f39f4e8d8f?auto=format&w=700&q=75',
@@ -80,6 +81,8 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
     const [predictionError, setPredictionError] = useState('');
     const [predicting, setPredicting] = useState(false);
     const [weatherCity, setWeatherCity] = useState(city);
+    const [weatherLocations, setWeatherLocations] = useState([]);
+    const [weatherLocationId, setWeatherLocationId] = useState('');
     const [weatherMessage, setWeatherMessage] = useState(null);
     const [weatherLoading, setWeatherLoading] = useState(false);
     const predictionRequest = useRef(null);
@@ -98,30 +101,29 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
         event.preventDefault();
         const location = weatherCity.trim();
         if (!location || weatherRequest.current) return;
+        const selectedLocation = weatherLocations.find((item) => item.id === weatherLocationId);
+        if (weatherLocations.length && !selectedLocation) return;
 
         const controller = new AbortController();
         weatherRequest.current = controller;
         setWeatherLoading(true);
         setWeatherMessage(null);
         try {
-            let data = weather;
-            if (location.toLowerCase() !== city.trim().toLowerCase() || !Number.isFinite(data?.main?.temp)) {
-                const params = new URLSearchParams({ q: location, appid: WEATHER_API_KEY, units: 'metric' });
-                const response = await fetch(`https://api.openweathermap.org/data/2.5/weather?${params}`, {
-                    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
-                });
-                if (!response.ok) {
-                    throw new Error(response.status === 404 ? 'City not found. Check the city name and try again.' : 'Weather lookup is temporarily unavailable.');
-                }
-                data = await response.json();
+            const hasProfileWeather = location.toLowerCase() === city.trim().toLowerCase() && Number.isFinite(weather?.main?.temp);
+            const reading = hasProfileWeather
+                ? { name: weather.name || location, temperature: weather.main.temp }
+                : await getCurrentWeather(location, AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]), selectedLocation);
+            if (controller.signal.aborted) return;
+            if (reading.locations) {
+                setWeatherLocations(reading.locations);
+                return;
             }
-            if (!Number.isFinite(data?.main?.temp)) throw new Error('Temperature is unavailable for this city.');
-            setForm((previous) => ({ ...previous, temperature: data.main.temp }));
-            setWeatherMessage({ text: `Temperature loaded for ${data.name || location}.`, error: false });
+            setForm((previous) => ({ ...previous, temperature: reading.temperature }));
+            setWeatherMessage({ text: `Temperature loaded for ${reading.name}.`, source: reading.source, error: false });
         } catch (requestError) {
             if (!controller.signal.aborted) {
-                const message = requestError instanceof TypeError || requestError.name === 'TimeoutError'
-                    ? 'Weather lookup is temporarily unavailable.'
+                const message = requestError instanceof TypeError || requestError instanceof SyntaxError || requestError.name === 'TimeoutError'
+                    ? 'Could not load the temperature. Try again or enter it manually.'
                     : requestError.message;
                 setWeatherMessage({ text: message, error: true });
             }
@@ -188,17 +190,38 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
                     <form onSubmit={fetchTemperature} className="my-5 rounded-xl bg-stone-100 p-4">
                         <label htmlFor="recommendation-city" className="text-sm font-medium text-slate-700">Weather lookup city</label>
                         <div className="mt-1 flex flex-col gap-2 sm:flex-row">
-                            <input id="recommendation-city" value={weatherCity} onChange={(event) => { setWeatherCity(event.target.value); setWeatherMessage(null); }}
-                                required disabled={weatherLoading || !WEATHER_API_KEY} placeholder="Enter a city" className={`${fieldClass} !mt-0 min-w-0`} />
-                            <button type="submit" disabled={weatherLoading || !WEATHER_API_KEY}
+                            <input id="recommendation-city" value={weatherCity} onChange={(event) => {
+                                setWeatherCity(event.target.value);
+                                setWeatherLocations([]);
+                                setWeatherLocationId('');
+                                setWeatherMessage(null);
+                            }} required disabled={weatherLoading} placeholder="City, state or postal code" className={`${fieldClass} !mt-0 min-w-0`} />
+                            <button type="submit" disabled={weatherLoading || (weatherLocations.length > 0 && !weatherLocationId)}
                                 className="shrink-0 rounded-xl border border-emerald-800 px-3.5 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50 disabled:opacity-55">
                                 {weatherLoading ? 'Looking up…' : 'Get temperature'}
                             </button>
                         </div>
-                        {!WEATHER_API_KEY && <p className="mt-2 text-sm text-slate-600">Weather lookup is unavailable. You can enter the temperature manually.</p>}
+                        {weatherLocations.length > 0 && (
+                            <div className="mt-3">
+                                <label htmlFor="weather-location" className="text-sm font-medium text-slate-700">Choose location</label>
+                                <select id="weather-location" value={weatherLocationId} required disabled={weatherLoading} className={fieldClass}
+                                    onChange={(event) => {
+                                        setWeatherLocationId(event.target.value);
+                                        setWeatherMessage(null);
+                                    }}>
+                                    <option value="">Select a matching location</option>
+                                    {weatherLocations.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                                </select>
+                            </div>
+                        )}
                         {weatherMessage && (
                             <p className={`mt-2 text-sm ${weatherMessage.error ? 'text-red-800' : 'text-emerald-900'}`}
-                                role={weatherMessage.error ? 'alert' : 'status'}>{weatherMessage.text}</p>
+                                role={weatherMessage.error ? 'alert' : 'status'}>
+                                {weatherMessage.text}
+                                {weatherMessage.source === 'Open-Meteo' && (
+                                    <> Weather data provided by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a>.</>
+                                )}
+                            </p>
                         )}
                     </form>
 
