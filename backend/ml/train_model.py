@@ -1,15 +1,16 @@
 
+from pathlib import Path
+
+import joblib
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score
-import joblib
-import os
 
-# Load dataset
-h = "C:/Users/HP/Downloads/akash/aaaaaa/Deleted/bhoomi-sense (refined)/dataset/Crop_recommendation.csv"
-
-df = pd.read_csv(h)
+# This standalone classifier uses the sample dataset. The deployed crop and
+# yield models in backend/ use a different training schema.
+backend_dir = Path(__file__).resolve().parents[1]
+df = pd.read_csv(backend_dir / "dataset" / "Crop_recommendation.csv")
 
 # Features and labels
 X = df.drop("label", axis=1)
@@ -37,10 +38,7 @@ accuracy = accuracy_score(y_test, y_pred)
 
 print(f"Model Accuracy: {accuracy * 100:.2f}%")
 
-# Create models folder if not exists
-os.makedirs("../models", exist_ok=True)
-
-# Save model
-joblib.dump(model, "../models/crop_recommendation_model.pkl")
-
-print("Model saved successfully!")
+model_path = backend_dir / "models" / "crop_recommendation_model.pkl"
+model_path.parent.mkdir(exist_ok=True)
+joblib.dump(model, model_path)
+print(f"Model saved to {model_path}")

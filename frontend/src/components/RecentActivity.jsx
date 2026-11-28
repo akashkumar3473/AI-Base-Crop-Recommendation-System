@@ -1,27 +1,20 @@
-import Card from './Card';
-import CheckCircleIcon from './icons/CheckCircleIcon';
-import AlertTriangleIcon from './icons/AlertTriangleIcon';
+const formatTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-const RecentActivity = ({ t }) => (
-    <Card className="hover:-translate-y-2 hover:shadow-green-200/50">
-        <h3 className="text-2xl font-bold text-gray-800 mb-6">{t.recentActivity}</h3>
-        <ul className="space-y-4">
-            <li className="flex items-start space-x-4 p-3 bg-green-50 rounded-lg">
-                <CheckCircleIcon />
-                <div>
-                    <p className="font-semibold text-gray-800">{t.dataUpdated}</p>
-                    <p className="text-sm text-gray-500">2s {t.ago}</p>
-                </div>
-            </li>
-            <li className="flex items-start space-x-4 p-3 bg-yellow-50 rounded-lg">
-                <AlertTriangleIcon />
-                <div>
-                    <p className="font-semibold text-gray-800">{t.tankApproachingCapacity}</p>
-                    <p className="text-sm text-gray-500">2 hours {t.ago}</p>
-                </div>
-            </li>
-        </ul>
-    </Card>
-);
+function RecentActivity({ latest, t }) {
+    const timestamp = Date.parse(latest?.timestamp);
+    const time = Number.isFinite(timestamp) ? formatTime.format(timestamp) : latest?.time;
+
+    return (
+        <section className="rounded-2xl border border-stone-200 bg-white p-5">
+            <h2 className="text-lg font-semibold text-slate-900">{t.recentActivity}</h2>
+            {latest ? (
+                <>
+                    <p className="mt-2 text-sm text-slate-700">{t.dataUpdated}</p>
+                    {time && <time dateTime={latest.timestamp} className="text-xs text-slate-600">{time}</time>}
+                </>
+            ) : <p className="mt-2 text-sm text-slate-600">{t.emptyActivity || 'No sensor activity recorded.'}</p>}
+        </section>
+    );
+}
 
 export default RecentActivity;

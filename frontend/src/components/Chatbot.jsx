@@ -1,328 +1,126 @@
-import { useState } from "react";
+import { memo, useEffect, useRef, useState } from 'react';
+import { FiMessageCircle, FiSend, FiX } from 'react-icons/fi';
+import { API_URL } from '../config';
 
-function Chatbot() {
-  const [isOpen, setIsOpen] = useState(false);
-  const [message, setMessage] = useState("");
-  const [messages, setMessages] = useState([
-    {
-      role: "assistant",
-      content:
-        "Hello! 👋 I’m BhoomiSense AI. Ask me anything about crops, soil, fertilizers, irrigation, or farming.",
-    },
-  ]);
-  const [loading, setLoading] = useState(false);
+const greeting = { role: 'assistant', content: 'Ask me about crops, soil, fertilizer or irrigation.' };
 
-  const sendMessage = async () => {
-    const userMessage = message.trim();
+function Chatbot({ prediction }) {
+    const [open, setOpen] = useState(false);
+    const [message, setMessage] = useState('');
+    const [messages, setMessages] = useState([greeting]);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+    const button = useRef(null);
+    const input = useRef(null);
+    const log = useRef(null);
+    const request = useRef(null);
 
-    if (!userMessage || loading) {
-      return;
-    }
+    useEffect(() => () => request.current?.abort(), []);
 
-    // Add user message to chat
-    setMessages((prev) => [
-      ...prev,
-      {
-        role: "user",
-        content: userMessage,
-      },
-    ]);
+    useEffect(() => {
+        if (open) input.current?.focus();
+    }, [open]);
 
-    setMessage("");
-    setLoading(true);
+    useEffect(() => {
+        if (log.current) log.current.scrollTop = log.current.scrollHeight;
+    }, [open, messages, loading, error]);
 
-    try {
-      const API_BASE_URL =
-        import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
+    const close = () => {
+        setOpen(false);
+        button.current?.focus();
+    };
 
-      const response = await fetch(`${API_BASE_URL}/api/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message: userMessage,
-        }),
-      });
+    const send = async (event) => {
+        event.preventDefault();
+        const question = message.trim();
+        if (!question || request.current) return;
 
-      const data = await response.json();
+        const controller = new AbortController();
+        request.current = controller;
+        setMessages((previous) => [...previous, { role: 'user', content: question }]);
+        setMessage('');
+        setError('');
+        setLoading(true);
+        try {
+            const response = await fetch(`${API_URL}/api/chat`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: question, ...(prediction && { prediction }) }),
+                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35000)]),
+            });
+            const data = await response.json().catch(() => null);
+            if (!response.ok || typeof data?.response !== 'string' || !data.response.trim()) {
+                throw new Error(data?.error || 'The assistant is temporarily unavailable.');
+            }
+            setMessages((previous) => [...previous, { role: 'assistant', content: data.response }]);
+        } catch (requestError) {
+            if (!controller.signal.aborted) {
+                setError(requestError instanceof TypeError || requestError.name === 'TimeoutError'
+                    ? 'Could not reach the assistant. Try again.'
+                    : requestError.message);
+                setMessage((current) => current || question);
+            }
+        } finally {
+            if (!controller.signal.aborted) setLoading(false);
+            request.current = null;
+        }
+    };
 
-      if (!response.ok) {
-        throw new Error(data?.error || "Something went wrong");
-      }
+    const handleInputKeydown = (event) => {
+        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+        }
+    };
 
-      if (!data?.response) {
-        throw new Error("No chatbot response received");
-      }
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: data.response,
-        },
-      ]);
-    } catch (error) {
-      console.error("Chatbot error:", error);
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content:
-            "Sorry, I couldn't connect to the AI service. Please try again.",
-        },
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleKeyDown = (event) => {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      sendMessage();
-    }
-  };
-
-  return (
-    <>
-      {/* Floating Chat Button */}
-      <button
-        onClick={() => setIsOpen((prev) => !prev)}
-        style={styles.chatButton}
-        aria-label="Open BhoomiSense AI chatbot"
-      >
-        {isOpen ? "✕" : "🤖"}
-      </button>
-
-      {/* Chat Window */}
-      {isOpen && (
-        <div style={styles.chatWindow}>
-          {/* Header */}
-          <div style={styles.header}>
-            <div>
-              <div style={styles.title}>BhoomiSense AI</div>
-
-              <div style={styles.status}>
-                <span style={styles.statusDot}></span>
-                Agriculture Assistant
-              </div>
-            </div>
-
-            <button
-              onClick={() => setIsOpen(false)}
-              style={styles.closeButton}
-              aria-label="Close chatbot"
-            >
-              ✕
+    return (
+        <>
+            <button type="button" ref={button} onClick={open ? close : () => setOpen(true)}
+                aria-label={open ? 'Close BhoomiSense assistant' : 'Open BhoomiSense assistant'}
+                aria-expanded={open} aria-controls={open ? 'assistant-dialog' : undefined}
+                className="fixed bottom-4 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-[#174b35] text-white shadow-lg hover:bg-emerald-900 sm:bottom-6 sm:right-6">
+                {open ? <FiX size={21} aria-hidden="true" /> : <FiMessageCircle size={21} aria-hidden="true" />}
             </button>
-          </div>
 
-          {/* Messages */}
-          <div style={styles.messages}>
-            {messages.map((msg, index) => (
-              <div
-                key={index}
-                style={{
-                  ...styles.messageRow,
-                  justifyContent:
-                    msg.role === "user" ? "flex-end" : "flex-start",
-                }}
-              >
-                <div
-                  style={{
-                    ...styles.messageBubble,
-                    ...(msg.role === "user"
-                      ? styles.userMessage
-                      : styles.assistantMessage),
-                  }}
-                >
-                  {msg.content}
-                </div>
-              </div>
-            ))}
+            {open && (
+                <section id="assistant-dialog" role="dialog" aria-labelledby="assistant-title"
+                    onKeyDown={(event) => { if (event.key === 'Escape') close(); }}
+                    className="fixed bottom-20 right-4 z-50 flex h-[min(35rem,calc(100dvh-7rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xl sm:right-6">
+                    <header className="flex items-center justify-between gap-3 bg-[#174b35] px-4 py-3 text-white">
+                        <h2 id="assistant-title" className="text-base font-semibold">BhoomiSense assistant</h2>
+                        <button type="button" onClick={close} aria-label="Close assistant" className="rounded-lg p-1.5 hover:bg-white/15">
+                            <FiX size={19} aria-hidden="true" />
+                        </button>
+                    </header>
 
-            {/* Loading */}
-            {loading && (
-              <div style={styles.messageRow}>
-                <div
-                  style={{
-                    ...styles.messageBubble,
-                    ...styles.assistantMessage,
-                  }}
-                >
-                  Thinking... 🌱
-                </div>
-              </div>
+                    <div ref={log} role="log" aria-label="Conversation" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-stone-50 p-4 text-sm">
+                        {messages.map(({ role, content }, index) => (
+                            <p key={index} className={`max-w-[88%] whitespace-pre-wrap break-words rounded-xl px-3 py-2.5 leading-relaxed ${role === 'user'
+                                ? 'self-end bg-[#174b35] text-white'
+                                : 'self-start border border-stone-200 bg-white text-slate-800'}`}>
+                                <span className="sr-only">{role === 'user' ? 'You ' : 'Assistant '}</span>{content}
+                            </p>
+                        ))}
+                        {loading && <p className="text-xs text-slate-600">Getting a reply…</p>}
+                        {error && <p role="alert" className="text-xs text-red-800">{error}</p>}
+                    </div>
+
+                    <form onSubmit={send} className="flex items-end gap-2 border-t border-stone-200 bg-white p-3">
+                        <label className="min-w-0 flex-1">
+                            <span className="sr-only">Ask a farming question</span>
+                            <textarea rows={2} ref={input} value={message} onChange={(event) => setMessage(event.target.value)}
+                                onKeyDown={handleInputKeydown} placeholder="Ask a farming question"
+                                className="block w-full resize-none rounded-xl border border-stone-300 p-2.5 text-sm text-slate-900 focus:border-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-800/20" />
+                        </label>
+                        <button type="submit" disabled={loading || !message.trim()} aria-label="Send message"
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#174b35] text-white hover:bg-emerald-900 disabled:opacity-55">
+                            <FiSend size={16} aria-hidden="true" />
+                        </button>
+                    </form>
+                </section>
             )}
-          </div>
-
-          {/* Input */}
-          <div style={styles.inputArea}>
-            <textarea
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Ask about crops, soil, fertilizer..."
-              rows={1}
-              disabled={loading}
-              style={styles.input}
-            />
-
-            <button
-              onClick={sendMessage}
-              disabled={loading || !message.trim()}
-              style={{
-                ...styles.sendButton,
-                opacity: loading || !message.trim() ? 0.5 : 1,
-              }}
-              aria-label="Send message"
-            >
-              ➤
-            </button>
-          </div>
-        </div>
-      )}
-    </>
-  );
+        </>
+    );
 }
 
-const styles = {
-  chatButton: {
-    position: "fixed",
-    right: "25px",
-    bottom: "25px",
-    width: "60px",
-    height: "60px",
-    borderRadius: "50%",
-    border: "none",
-    background: "#16a34a",
-    color: "#ffffff",
-    fontSize: "26px",
-    cursor: "pointer",
-    boxShadow: "0 6px 20px rgba(0, 0, 0, 0.25)",
-    zIndex: 9999,
-  },
-
-  chatWindow: {
-    position: "fixed",
-    right: "25px",
-    bottom: "95px",
-    width: "380px",
-    height: "560px",
-    background: "#ffffff",
-    borderRadius: "18px",
-    boxShadow: "0 10px 40px rgba(0, 0, 0, 0.25)",
-    display: "flex",
-    flexDirection: "column",
-    overflow: "hidden",
-    zIndex: 9998,
-    border: "1px solid #e5e7eb",
-  },
-
-  header: {
-    background: "#166534",
-    color: "#ffffff",
-    padding: "18px",
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-
-  title: {
-    fontSize: "18px",
-    fontWeight: "700",
-  },
-
-  status: {
-    marginTop: "4px",
-    fontSize: "12px",
-    opacity: 0.9,
-    display: "flex",
-    alignItems: "center",
-    gap: "6px",
-  },
-
-  statusDot: {
-    width: "7px",
-    height: "7px",
-    borderRadius: "50%",
-    background: "#86efac",
-    display: "inline-block",
-  },
-
-  closeButton: {
-    background: "transparent",
-    border: "none",
-    color: "#ffffff",
-    fontSize: "20px",
-    cursor: "pointer",
-  },
-
-  messages: {
-    flex: 1,
-    padding: "15px",
-    overflowY: "auto",
-    background: "#f8fafc",
-  },
-
-  messageRow: {
-    display: "flex",
-    marginBottom: "12px",
-  },
-
-  messageBubble: {
-    maxWidth: "80%",
-    padding: "10px 13px",
-    borderRadius: "14px",
-    fontSize: "14px",
-    lineHeight: "1.5",
-    whiteSpace: "pre-wrap",
-  },
-
-  userMessage: {
-    background: "#16a34a",
-    color: "#ffffff",
-    borderBottomRightRadius: "4px",
-  },
-
-  assistantMessage: {
-    background: "#ffffff",
-    color: "#1f2937",
-    border: "1px solid #e5e7eb",
-    borderBottomLeftRadius: "4px",
-  },
-
-  inputArea: {
-    display: "flex",
-    gap: "8px",
-    padding: "12px",
-    background: "#ffffff",
-    borderTop: "1px solid #e5e7eb",
-  },
-
-  input: {
-    flex: 1,
-    resize: "none",
-    border: "1px solid #d1d5db",
-    borderRadius: "12px",
-    padding: "10px 12px",
-    fontSize: "14px",
-    outline: "none",
-    fontFamily: "inherit",
-  },
-
-  sendButton: {
-    width: "42px",
-    height: "42px",
-    borderRadius: "12px",
-    border: "none",
-    background: "#16a34a",
-    color: "#ffffff",
-    fontSize: "18px",
-    cursor: "pointer",
-  },
-};
-
-export default Chatbot;
+export default memo(Chatbot);

@@ -1,69 +1,25 @@
-import Card from './Card';
 import SensorCard from './SensorCard';
-import ThermometerIcon from './icons/ThermometerIcon';
-import DropletIcon from './icons/DropletIcon';
-import MineralIcon from './icons/MineralIcon';
-import FlaskIcon from './icons/FlaskIcon';
-import TestTubeIcon from './icons/TestTubeIcon';
+import { sensorMetrics } from './sensorMetrics';
 
-const SensorOverview = ({ sensorData, t }) => {
+function SensorOverview({ sensorData, sensorStatus, t }) {
+    const status = {
+        loading: t.sensorLoading || 'Checking for sensor readings…',
+        ready: '',
+        empty: t.sensorEmpty || 'Waiting for the first sensor reading.',
+        unavailable: t.sensorUnavailable || 'The sensor service is currently unavailable.',
+    }[sensorStatus];
+
     return (
-        <Card className="hover:-translate-y-2 hover:shadow-green-200/50">
-            <h3 className="text-2xl font-bold text-gray-800 mb-6">{t.sensorOverview}</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-                <SensorCard
-                    icon={<ThermometerIcon />}
-                    label={t.temperature}
-                    value={sensorData.temperature}
-                    unit="°C"
-                    t={t}
-                />
-                <SensorCard
-                    icon={<DropletIcon />}
-                    label={t.moisture}
-                    value={sensorData.moisture}
-                    unit="%"
-                    t={t}
-                />
-                <SensorCard
-                    icon={<MineralIcon />}
-                    label={t.nitrogen}
-                    value={sensorData.nitrogen}
-                    unit="mg/kg"
-                    t={t}
-                />
-                <SensorCard
-                    icon={<MineralIcon />}
-                    label={t.phosphorus}
-                    value={sensorData.phosphorus}
-                    unit="mg/kg"
-                    t={t}
-                />
-                <SensorCard
-                    icon={<MineralIcon />}
-                    label={t.potassium}
-                    value={sensorData.potassium}
-                    unit="mg/kg"
-                    t={t}
-                />
-                <SensorCard
-                    icon={<FlaskIcon />}
-                    label={t.ph}
-                    value={sensorData.ph}
-                    unit="" // pH is a unitless scale
-                    t={t}
-                />
-                <SensorCard
-                    icon={<TestTubeIcon />}
-                    label={t.electricalConductivity}
-                    // --- THIS IS THE ONLY LINE THAT NEEDS TO BE CHANGED ---
-                    value={sensorData.ec} // Changed from electricalConductivity to ec
-                    unit="µS/cm"
-                    t={t}
-                />
-            </div>
-        </Card>
+        <section className="min-w-0 rounded-2xl border border-stone-200 bg-white p-5">
+            <h2 className="text-lg font-semibold text-slate-900">{t.sensorOverview}</h2>
+            {status && <p role="status" className="mt-1.5 text-sm text-slate-600">{status}</p>}
+            <dl className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
+                {sensorMetrics.map(({ key, label, unit, icon }) => (
+                    <SensorCard key={key} icon={icon} label={t[key] || label} value={sensorData?.[key]} unit={unit} />
+                ))}
+            </dl>
+        </section>
     );
-};
+}
 
 export default SensorOverview;

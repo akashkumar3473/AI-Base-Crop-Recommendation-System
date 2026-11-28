@@ -1,51 +1,45 @@
-import React from 'react';
+import { lazy, Suspense } from 'react';
 import SensorOverview from './SensorOverview';
 import RainwaterTank from './RainwaterTank';
-import DetailedSensorChart from './DetailedSensorChart';
-import TrendGraphs from './TrendGraphs';
-import CropRecommendationCard from './CropRecommendationCard'; // Naya component import karein
-import CropRecommendationPage from './CropRecommendation';
-import QuickActions from './QuickActions';
 import RecentActivity from './RecentActivity';
+import CropRecommendationCard from './CropRecommendationCard';
+import QuickActions from './QuickActions';
 
-const DashboardPage = ({ sensorData, tankLevel, sensorHistory, handleAnalyze, setPage, t, recommendations, isLoadingRecommendation }) => (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left side of the dashboard */}
-        <div className="lg:col-span-2 space-y-10">
-            <div className="animate-fadeIn" style={{ animationDelay: '100ms'}}>
-                <SensorOverview sensorData={sensorData} t={t} />
+const DetailedSensorChart = lazy(() => import('./DetailedSensorChart'));
+
+function DashboardPage({ sensorData, tankLevel, sensorHistory = [], sensorStatus, handleAnalyze, setPage, t }) {
+    const soilReady = sensorStatus === 'ready'
+        && ['nitrogen', 'phosphorus', 'potassium', 'ph', 'temperature'].every((key) => Number.isFinite(sensorData?.[key]));
+    const latest = sensorHistory.at(-1);
+
+    return (
+        <div className="space-y-5">
+            <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+                <SensorOverview sensorData={sensorData} sensorStatus={sensorStatus} t={t} />
+                <aside className="min-w-0 space-y-5">
+                    <CropRecommendationCard handleAnalyze={handleAnalyze} soilReady={soilReady} t={t} />
+                    <QuickActions setPage={setPage} t={t} />
+                </aside>
             </div>
-            <div className="animate-fadeIn" style={{ animationDelay: '300ms'}}>
-                <TrendGraphs sensorData={sensorData} t={t} />
+
+            <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+                {latest ? (
+                    <Suspense fallback={<section className="rounded-2xl border border-stone-200 bg-white p-5 text-sm text-slate-600" role="status">{t.loading}</section>}>
+                        <DetailedSensorChart data={sensorHistory} t={t} />
+                    </Suspense>
+                ) : (
+                    <section className="min-w-0 rounded-2xl border border-stone-200 bg-white p-5">
+                        <h2 className="text-lg font-semibold text-slate-900">{t.detailedSensorData}</h2>
+                        <p className="mt-2 text-sm text-slate-600">{t.emptyHistory || 'Sensor history appears here after the first reading.'}</p>
+                    </section>
+                )}
+                <aside className="space-y-5">
+                    <RainwaterTank level={tankLevel} t={t} />
+                    <RecentActivity latest={latest} t={t} />
+                </aside>
             </div>
-            {/* Recommendation card moved to bottom (full-width) */}
         </div>
-
-        {/* Right side of the dashboard */}
-        <div className="lg:col-span-1 space-y-8">
-            <div className="animate-fadeIn" style={{ animationDelay: '200ms'}}>
-                <RainwaterTank level={tankLevel} t={t}/>
-            </div>
-
-            <div className="animate-fadeIn" style={{ animationDelay: '500ms'}}>
-                <QuickActions setPage={setPage} t={t}/>
-            </div>
-            
-            <div className="animate-fadeIn" style={{ animationDelay: '700ms'}}>
-                <RecentActivity t={t}/>
-            </div>
-        </div>
-
-        {/* Full-width Detailed Sensor Charts Row */}
-        <div className="lg:col-span-3 animate-fadeIn" style={{ animationDelay: '400ms'}}>
-            <DetailedSensorChart data={sensorHistory} t={t} />
-        </div>
-
-        {/* Full-width Crop Recommendation Card at the very bottom */}
-        <div className="lg:col-span-3 animate-fadeIn" style={{ animationDelay: '500ms'}}>
-            <CropRecommendationCard handleAnalyze={handleAnalyze} t={t}/>
-        </div>
-    </div>
-);
+    );
+}
 
 export default DashboardPage;

@@ -1,203 +1,150 @@
-# Enhanced ML Service for Crop Recommendation
+import logging
+import math
+from pathlib import Path
+
 import joblib
-import pandas as pd
 import numpy as np
-import os
-import traceback
+import pandas as pd
+
+logger = logging.getLogger(__name__)
+
+CROP_FEATURES = (
+    "Crop_Type", "N", "P", "K", "pH", "rainfall", "temperature", "Area_in_hectares",
+)
+YIELD_FEATURES = (CROP_FEATURES[0], "Crop", *CROP_FEATURES[1:])
+NUMERIC_INPUTS = {
+    "N": (80, 0, None),
+    "P": (40, 0, None),
+    "K": (40, 0, None),
+    "pH": (6.5, 0, 14),
+    "rainfall": (1000, 0, None),
+    "temperature": (25, -50, 60),
+    "Area_in_hectares": (1, 0, None),
+}
+MAX_MODEL_INPUT = float(np.finfo(np.float32).max)
+DEFAULT_CROP_TYPES = ("kharif", "rabi", "summer", "whole year")
+
 
 class CropRecommendationService:
     def __init__(self):
-        """Initialize the ML service with trained models"""
         self.crop_model = None
         self.yield_model = None
         self.crop_type_encoder = None
         self.crop_encoder = None
         self.models_loaded = False
         self.load_models()
-    
+
     def load_models(self):
-        """Load the trained ML models and encoders with better error handling"""
+        """Load the classifier, regressor and encoders shipped with the API."""
+        model_dir = Path(__file__).resolve().parent
         try:
-            print("Loading ML models...")
-            
-            # Get the directory where this script is located
-            script_dir = os.path.dirname(os.path.abspath(__file__))
-            print(f"Script directory: {script_dir}")
-            
-            # Check if files exist
-            model_files = {
-                'crop_model': os.path.join(script_dir, 'crop_prediction_model.pkl'),
-                'yield_model': os.path.join(script_dir, 'yield_prediction_model.pkl'),
-                'crop_type_encoder': os.path.join(script_dir, 'crop_type_encoder.pkl'),
-                'crop_encoder': os.path.join(script_dir, 'crop_encoder.pkl')
-            }
-            
-            for name, filepath in model_files.items():
-                if not os.path.exists(filepath):
-                    print(f"File not found: {filepath}")
-                    return False
-                else:
-                    print(f"Found: {os.path.basename(filepath)}")
-            
-            # Load models with error handling
-            self.crop_model = joblib.load(model_files['crop_model'])
-            print("Crop prediction model loaded")
-            
-            self.yield_model = joblib.load(model_files['yield_model'])
-            print("Yield prediction model loaded")
-            
-            self.crop_type_encoder = joblib.load(model_files['crop_type_encoder'])
-            print("Crop type encoder loaded")
-            
-            self.crop_encoder = joblib.load(model_files['crop_encoder'])
-            print("Crop encoder loaded")
-            
-            self.models_loaded = True
-            print("All ML models loaded successfully!")
-            print(f"   - Crop Model: {type(self.crop_model).__name__}")
-            print(f"   - Yield Model: {type(self.yield_model).__name__}")
-            
-            return True
-            
-        except Exception as e:
-            print(f"Error loading models: {e}")
-            print(f"Traceback: {traceback.format_exc()}")
+            crop_model = joblib.load(model_dir / "crop_prediction_model.pkl")
+            yield_model = joblib.load(model_dir / "yield_prediction_model.pkl")
+            crop_type_encoder = joblib.load(model_dir / "crop_type_encoder.pkl")
+            crop_encoder = joblib.load(model_dir / "crop_encoder.pkl")
+        except Exception:
+            logger.exception("Could not load the crop and yield models")
             self.models_loaded = False
             return False
-    
-    def predict_top_5_crops_and_yields(self, input_data):
-        """
-        Predict top 5 crops and their yields based on environmental conditions
-        """
+
+        self.crop_model = crop_model
+        self.yield_model = yield_model
+        self.crop_type_encoder = crop_type_encoder
+        self.crop_encoder = crop_encoder
+        self.models_loaded = True
+        return True
+
+    def predict_top_5_crops_and_yields(self, input_data, *, validated=False):
+        """Rank crop classes and estimate each selected crop's yield in one batch."""
         if not self.models_loaded:
-            return [{"Crop": "Models Not Loaded", "Predicted_Yield_t_ha": 0, "Error": "ML models failed to load"}]
-        
-        try:
-            print(f"Processing prediction request with data: {input_data}")
-            
-            # Validate and clean input data
-            validated_data = self.validate_input_data(input_data)
-            print(f"Validated data: {validated_data}")
-            
-            # Convert to DataFrame
-            df_input = pd.DataFrame([validated_data])
-            
-            # Prepare features for crop prediction (exclude Crop column)
-            crop_features = df_input[['Crop_Type', 'N', 'P', 'K', 'pH', 'rainfall', 'temperature', 'Area_in_hectares']]
-            
-            # Get crop probabilities
-            probabilities = self.crop_model.predict_proba(crop_features)[0]
-            print(f"Got crop probabilities: {len(probabilities)} crops")
-            
-            # Get top 5 crop indices
-            top_5_indices = np.argsort(probabilities)[-5:][::-1]
-            print(f"Top 5 crop indices: {top_5_indices}")
-            
-            # Predict yield for each top crop
-            top_predictions = []
-            for i, crop_index in enumerate(top_5_indices):
-                try:
-                    # Get crop name
-                    crop_name = self.crop_encoder.inverse_transform([crop_index])[0]
-                    
-                    # Prepare data for yield prediction (include Crop column)
-                    yield_input = df_input.copy()
-                    yield_input['Crop'] = crop_index
-                    
-                    # Ensure correct column order for yield model
-                    yield_features = yield_input[['Crop_Type', 'Crop', 'N', 'P', 'K', 'pH', 'rainfall', 'temperature', 'Area_in_hectares']]
-                    
-                    # Predict yield
-                    predicted_yield = self.yield_model.predict(yield_features)[0]
-                    
-                    top_predictions.append({
-                        "Crop": crop_name,
-                        "Predicted_Yield_t_ha": round(float(predicted_yield), 2),
-                        "Rank": i + 1,
-                        "Probability": round(float(probabilities[crop_index]), 4)
-                    })
-                    
-                    print(f"Crop {i+1}: {crop_name} - Yield: {predicted_yield:.2f} t/ha")
-                    
-                except Exception as e:
-                    print(f"Error processing crop {crop_index}: {e}")
-                    continue
-            
-            print(f"Successfully generated {len(top_predictions)} predictions")
-            return top_predictions
-            
-        except Exception as e:
-            print(f"Error in prediction: {e}")
-            print(f"Traceback: {traceback.format_exc()}")
-            return [{"Crop": "Prediction Error", "Predicted_Yield_t_ha": 0, "Error": str(e)}]
-    
+            raise RuntimeError("ML models are unavailable")
+
+        data = input_data if validated else self.validate_input_data(input_data)
+        crop_features = pd.DataFrame([data], columns=CROP_FEATURES)
+        probabilities = self.crop_model.predict_proba(crop_features)[0]
+        ranked_indices = np.argsort(probabilities)[-5:][::-1]
+
+        # Probability columns follow the classifier's class labels, which may
+        # omit some labels known to the encoder.
+        crop_labels = self.crop_model.classes_[ranked_indices]
+        crop_names = self.crop_encoder.inverse_transform(crop_labels)
+        yield_features = pd.DataFrame({**data, "Crop": crop_labels}, columns=YIELD_FEATURES)
+        yields = self.yield_model.predict(yield_features)
+
+        return [
+            {
+                "Crop": crop_name,
+                "Predicted_Yield_t_ha": round(float(predicted_yield), 2),
+                "Rank": rank,
+                "Probability": round(float(probabilities[index]), 4),
+            }
+            for rank, (crop_name, predicted_yield, index) in enumerate(
+                zip(crop_names, yields, ranked_indices), start=1
+            )
+        ]
+
     def get_crop_type_mapping(self):
-        """Get mapping of crop types"""
-        return {
-            'kharif': 0,
-            'rabi': 1, 
-            'summer': 2
-        }
-    
+        crop_types = (
+            self.crop_type_encoder.classes_ if self.crop_type_encoder is not None
+            else DEFAULT_CROP_TYPES
+        )
+        return {str(crop_type): index for index, crop_type in enumerate(crop_types)}
+
     def validate_input_data(self, data):
-        """Validate and clean input data with better error handling"""
-        validated_data = {}
-        
-        # Default values
-        defaults = {
-            'Crop_Type': 0,  # kharif
-            'N': 80,
-            'P': 40,
-            'K': 40,
-            'pH': 6.5,
-            'rainfall': 1000,
-            'temperature': 25,
-            'Area_in_hectares': 1
-        }
-        
-        for key, default_value in defaults.items():
+        """Apply defaults for omitted fields and reject invalid supplied values."""
+        if not isinstance(data, dict):
+            raise ValueError("Prediction inputs must be a JSON object")
+
+        season_mapping = self.get_crop_type_mapping()
+        crop_type = data.get("Crop_Type", "kharif")
+        if isinstance(crop_type, str):
+            crop_type = crop_type.strip().lower()
+            if crop_type == "zaid":
+                crop_type = "summer"
+            crop_type = season_mapping.get(crop_type, crop_type)
+
+        try:
+            if isinstance(crop_type, bool):
+                raise ValueError
+            crop_type = float(crop_type)
+            if crop_type not in season_mapping.values():
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("Crop_Type must be kharif, rabi, zaid or whole year") from None
+
+        validated = {"Crop_Type": int(crop_type)}
+        for key, (default, lower, upper) in NUMERIC_INPUTS.items():
+            value = data.get(key, default)
             try:
-                value = data.get(key, default_value)
-                
-                # Special handling for Crop_Type
-                if key == 'Crop_Type':
-                    if isinstance(value, str):
-                        crop_type_mapping = self.get_crop_type_mapping()
-                        validated_data[key] = crop_type_mapping.get(value.lower(), default_value)
-                    else:
-                        validated_data[key] = int(value)
-                elif key in ['N', 'P', 'K', 'pH', 'rainfall', 'temperature', 'Area_in_hectares']:
-                    validated_data[key] = float(value)
-                else:
-                    validated_data[key] = int(value)
-                    
-                # Validate ranges
-                if key == 'pH' and (validated_data[key] < 0 or validated_data[key] > 14):
-                    validated_data[key] = 6.5
-                elif key == 'temperature' and (validated_data[key] < -50 or validated_data[key] > 60):
-                    validated_data[key] = 25
-                elif key in ['N', 'P', 'K'] and validated_data[key] < 0:
-                    validated_data[key] = defaults[key]
-                    
-            except (ValueError, TypeError) as e:
-                print(f"Invalid value for {key}: {data.get(key)}, using default: {default_value}")
-                validated_data[key] = default_value
-        
-        return validated_data
-    
+                if isinstance(value, bool):
+                    raise ValueError
+                value = float(value)
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError(f"{key} must be a number") from None
+
+            if not math.isfinite(value) or abs(value) > MAX_MODEL_INPUT:
+                raise ValueError(f"{key} must be a finite number within the model's range")
+            if key == "Area_in_hectares" and value <= 0:
+                raise ValueError(f"{key} must be greater than 0")
+            if upper is not None and not lower <= value <= upper:
+                raise ValueError(f"{key} must be between {lower} and {upper}")
+            if value < lower:
+                raise ValueError(f"{key} must be at least {lower}")
+            validated[key] = value
+
+        return validated
+
     def get_model_info(self):
-        """Get information about loaded models"""
         if not self.models_loaded:
             return {"status": "Models not loaded", "error": "Failed to load ML models"}
-        
+
         return {
             "status": "Models loaded successfully",
             "crop_model": type(self.crop_model).__name__,
             "yield_model": type(self.yield_model).__name__,
-            "crop_encoder_classes": len(self.crop_encoder.classes_) if hasattr(self.crop_encoder, 'classes_') else "Unknown",
-            "crop_type_encoder_classes": len(self.crop_type_encoder.classes_) if hasattr(self.crop_type_encoder, 'classes_') else "Unknown"
+            "crop_encoder_classes": len(self.crop_encoder.classes_),
+            "crop_type_encoder_classes": len(self.crop_type_encoder.classes_),
         }
 
-# Global instance
-print("Initializing ML Service...")
+
 ml_service = CropRecommendationService()

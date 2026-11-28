@@ -1,364 +1,236 @@
-
-import axios from "axios";
-import { Circles } from "react-loader-spinner";
-import React, { useState } from "react";
-import { motion } from "framer-motion";
-import { FaLeaf } from "react-icons/fa";
-import Swal from "sweetalert2";
+import { useEffect, useRef, useState } from 'react';
+import { API_URL, WEATHER_API_KEY } from '../config';
 
 const cropImages = {
-  rice:
-    "https://images.unsplash.com/photo-1536053296406-53f39f4e8d8f",
-  cotton:
-    "https://images.unsplash.com/photo-1605000797499-95a51c5269ae",
-  maize:
-    "https://images.unsplash.com/photo-1551754655-cd27e38d2076",
-  mango:
-    "https://images.unsplash.com/photo-1553279768-865429fa0078",
+    rice: 'https://images.unsplash.com/photo-1536053296406-53f39f4e8d8f?auto=format&w=700&q=75',
+    cotton: 'https://images.unsplash.com/photo-1605000797499-95a51c5269ae?auto=format&w=700&q=75',
+    maize: 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&w=700&q=75',
+    mango: 'https://images.unsplash.com/photo-1553279768-865429fa0078?auto=format&w=700&q=75',
 };
 
-const CropRecommendation = () => {
-  const [formData, setFormData] = useState({
-    Crop_Type: "kharif",
-    N: "",
-    P: "",
-    K: "",
-    pH: "",
-    rainfall: "",
-    temperature: "",
-    Area_in_hectares: 1,
-  });
+const fields = [
+    { key: 'N', label: 'Nitrogen (N)', translation: 'nitrogen', sensor: 'nitrogen', min: 0 },
+    { key: 'P', label: 'Phosphorus (P)', translation: 'phosphorus', sensor: 'phosphorus', min: 0 },
+    { key: 'K', label: 'Potassium (K)', translation: 'potassium', sensor: 'potassium', min: 0 },
+    { key: 'pH', label: 'Soil pH', sensor: 'ph', min: 0, max: 14 },
+    { key: 'rainfall', label: 'Seasonal rainfall (mm)', translation: 'seasonalRainfall', min: 0 },
+    { key: 'temperature', label: 'Temperature (°C)', sensor: 'temperature', min: -50, max: 60 },
+    { key: 'Area_in_hectares', label: 'Area (hectares)', min: 0 },
+];
 
-  const [prediction, setPrediction] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [confidence, setConfidence] = useState("");
-  const [cropImage, setCropImage] = useState("");
-  const [topPredictions, setTopPredictions] = useState([]);
-  const [fertilizers, setFertilizers] = useState([]);
-  const [city, setCity] = useState("");
+const fieldClass = 'mt-1 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-slate-900 focus:border-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-800/20';
 
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
-  };
+function CropResult({ result, t }) {
+    const { recommended_crop: crop, confidence, top_predictions: suggestions = [],
+        predictions: yieldPredictions = [], fertilizer_recommendation: fertilizers = [] } = result;
+    const image = cropImages[crop.toLowerCase()];
 
-  // Fetch weather data
-  const fetchWeather = async () => {
-    if (!city.trim()) {
-      Swal.fire({
-        title: "Enter City",
-        text: "Please enter a city name first.",
-        icon: "warning",
-      });
-      return;
-    }
+    return (
+        <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7" aria-labelledby="crop-result">
+            <h2 id="crop-result" className="text-sm font-semibold text-emerald-900">Recommended crop</h2>
+            <p className="mt-1 text-3xl font-semibold capitalize text-slate-900">{crop}</p>
+            {confidence && <p className="mt-1 text-sm text-slate-600">Model confidence {confidence}</p>}
+            {image && <img src={image} alt="" loading="lazy" decoding="async" className="mt-5 h-36 w-full rounded-xl object-cover sm:h-44" />}
 
-    try {
-      const API_KEY = "c094171e91113455b4e96e052fafa4e8";
-
-      const response = await axios.get(
-        `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${API_KEY}&units=metric`
-      );
-
-      const weatherData = response.data;
-
-      setFormData((prev) => ({
-        ...prev,
-        temperature: weatherData.main.temp,
-      }));
-
-      Swal.fire({
-        title: "Weather Fetched 🌤️",
-        text: `Temperature loaded for ${city}`,
-        icon: "success",
-      });
-    } catch (error) {
-      console.error("Weather Error:", error);
-
-      Swal.fire({
-        title: "Error",
-        text: "City not found or weather service unavailable!",
-        icon: "error",
-      });
-    }
-  };
-
-  // Crop prediction
-  const handlePredict = async () => {
-    try {
-      setLoading(true);
-
-      const API_URL = import.meta.env.VITE_API_URL || "";
-
-      const response = await fetch(`${API_URL}/predict`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          Crop_Type: formData.Crop_Type,
-          N: Number(formData.N),
-          P: Number(formData.P),
-          K: Number(formData.K),
-          pH: Number(formData.pH),
-          rainfall: Number(formData.rainfall),
-          temperature: Number(formData.temperature),
-          Area_in_hectares: Number(formData.Area_in_hectares),
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Prediction failed");
-      }
-
-      setPrediction(data.recommended_crop || "");
-      setConfidence(data.confidence || "");
-
-      const cropName = data.recommended_crop?.toLowerCase();
-
-      setCropImage(cropImages[cropName] || "");
-      setTopPredictions(data.top_predictions || []);
-      setFertilizers(data.fertilizer_recommendation || []);
-
-      Swal.fire({
-        title: "Prediction Successful 🌱",
-        text: `Recommended Crop: ${data.recommended_crop}`,
-        icon: "success",
-      });
-    } catch (error) {
-      console.error("Prediction Error:", error);
-
-      Swal.fire({
-        title: "Prediction Error",
-        text: error.message || "Something went wrong!",
-        icon: "error",
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-green-400 to-green-700 flex justify-center items-center p-6">
-      <motion.div
-        initial={{ opacity: 0, y: 80 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 1 }}
-        className="bg-white/5 backdrop-blur-lg shadow-2xl rounded-3xl p-8 w-full max-w-3xl"
-      >
-        {/* Header */}
-        <div className="flex items-center gap-3 justify-center mb-8">
-          <FaLeaf className="text-4xl text-white" />
-
-          <h1 className="text-4xl font-bold text-white">
-            Crop Recommendation
-          </h1>
-        </div>
-
-        {/* City / Weather */}
-        <div className="flex gap-4 mb-6">
-          <input
-            type="text"
-            placeholder="Enter City"
-            value={city}
-            onChange={(e) => setCity(e.target.value)}
-            className="flex-1 p-4 rounded-xl outline-none"
-          />
-
-          <button
-            onClick={fetchWeather}
-            className="bg-blue-500 hover:bg-blue-700 text-white px-6 rounded-xl"
-          >
-            Fetch Weather
-          </button>
-        </div>
-
-        {/* Input Fields */}
-        <div className="grid md:grid-cols-2 gap-5">
-
-          {/* Crop Type */}
-          <select
-            name="Crop_Type"
-            value={formData.Crop_Type}
-            onChange={handleChange}
-            className="p-4 rounded-xl outline-none"
-          >
-            <option value="kharif">Kharif</option>
-            <option value="rabi">Rabi</option>
-            <option value="zaid">Zaid</option>
-          </select>
-
-          {/* Nitrogen */}
-          <input
-            type="number"
-            name="N"
-            placeholder="Nitrogen"
-            value={formData.N}
-            onChange={handleChange}
-            className="p-4 rounded-xl outline-none"
-          />
-
-          {/* Phosphorus */}
-          <input
-            type="number"
-            name="P"
-            placeholder="Phosphorus"
-            value={formData.P}
-            onChange={handleChange}
-            className="p-4 rounded-xl outline-none"
-          />
-
-          {/* Potassium */}
-          <input
-            type="number"
-            name="K"
-            placeholder="Potassium"
-            value={formData.K}
-            onChange={handleChange}
-            className="p-4 rounded-xl outline-none"
-          />
-
-          {/* Temperature */}
-          <input
-            type="number"
-            name="temperature"
-            placeholder="Temperature"
-            value={formData.temperature}
-            onChange={handleChange}
-            className="p-4 rounded-xl outline-none"
-          />
-
-          {/* pH */}
-          <input
-            type="number"
-            step="0.1"
-            name="pH"
-            placeholder="pH"
-            value={formData.pH}
-            onChange={handleChange}
-            className="p-4 rounded-xl outline-none"
-          />
-
-          {/* Rainfall */}
-          <input
-            type="number"
-            name="rainfall"
-            placeholder="Rainfall"
-            value={formData.rainfall}
-            onChange={handleChange}
-            className="p-4 rounded-xl outline-none"
-          />
-
-          {/* Area */}
-          <input
-            type="number"
-            step="0.1"
-            name="Area_in_hectares"
-            placeholder="Area in hectares"
-            value={formData.Area_in_hectares}
-            onChange={handleChange}
-            className="p-4 rounded-xl outline-none"
-          />
-        </div>
-
-        {/* Predict Button */}
-        <button
-          onClick={handlePredict}
-          disabled={loading}
-          className="w-full mt-8 bg-green-600 hover:bg-green-800 text-white font-bold py-4 rounded-xl transition-all duration-300 flex justify-center items-center"
-        >
-          {loading ? (
-            <div className="flex items-center gap-3">
-              <Circles
-                height="30"
-                width="30"
-                color="#ffffff"
-                ariaLabel="loading"
-              />
-
-              <span>Predicting...</span>
-            </div>
-          ) : (
-            "Recommend Crop"
-          )}
-        </button>
-
-        {/* Prediction Result */}
-        {prediction && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="mt-10 bg-white rounded-2xl p-6 text-center"
-          >
-            {/* Recommended Crop */}
-            <h2 className="text-3xl font-bold text-green-700">
-              {prediction}
-            </h2>
-
-            <p className="text-gray-600 mt-2">
-              Confidence: {confidence}
-            </p>
-
-            {/* Crop Image */}
-            {cropImage && (
-              <img
-                src={cropImage}
-                alt={prediction}
-                className="mt-5 rounded-2xl w-full h-64 object-cover"
-              />
+            {suggestions.length > 0 && (
+                <div className="mt-6">
+                    <h3 className="text-base font-semibold text-slate-900">Top suggestions</h3>
+                    <ol className="mt-2 divide-y divide-stone-100">
+                        {suggestions.map(({ crop: name, probability }) => {
+                            const estimatedYield = yieldPredictions.find((item) => item.Crop === name)?.Predicted_Yield_t_ha;
+                            return (
+                                <li className="flex items-center justify-between gap-3 py-2.5 text-sm" key={name}>
+                                    <div>
+                                        <span className="font-medium capitalize text-slate-800">{name}</span>
+                                        {Number.isFinite(estimatedYield) && (
+                                            <p className="text-xs text-slate-600">{t.predictedYield || 'Predicted yield'} {estimatedYield} t/ha</p>
+                                        )}
+                                    </div>
+                                    <span className="font-semibold tabular-nums text-emerald-900">{probability}</span>
+                                </li>
+                            );
+                        })}
+                    </ol>
+                </div>
             )}
 
-            {/* Top Predictions */}
-            <div className="mt-8">
-              <h3 className="text-2xl font-bold mb-4 text-green-700">
-                Top Suggestions
-              </h3>
+            {fertilizers.length > 0 && (
+                <div className="mt-5 rounded-xl bg-stone-100 p-4">
+                    <h3 className="text-base font-semibold text-slate-900">Fertilizer guidance</h3>
+                    <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
+                        {fertilizers.map((item) => <li key={item}>{item}</li>)}
+                    </ul>
+                </div>
+            )}
+        </section>
+    );
+}
 
-              <div className="space-y-3">
-                {topPredictions.map((item, index) => (
-                  <div
-                    key={index}
-                    className="flex justify-between items-center bg-green-100 p-4 rounded-xl"
-                  >
-                    <span className="font-semibold text-lg capitalize">
-                      {item.crop}
-                    </span>
+function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendation, t = {} }) {
+    const [form, setForm] = useState(() => {
+        const initial = { Crop_Type: sensorPrefill?.season || 'kharif', Area_in_hectares: 1 };
+        for (const { key, sensor } of fields) {
+            if (key !== 'Area_in_hectares') {
+                initial[key] = Number.isFinite(sensorPrefill?.[sensor]) ? sensorPrefill[sensor] : '';
+            }
+        }
+        return initial;
+    });
+    const [result, setResult] = useState(null);
+    const [predictionError, setPredictionError] = useState('');
+    const [predicting, setPredicting] = useState(false);
+    const [weatherCity, setWeatherCity] = useState(city);
+    const [weatherMessage, setWeatherMessage] = useState(null);
+    const [weatherLoading, setWeatherLoading] = useState(false);
+    const predictionRequest = useRef(null);
+    const weatherRequest = useRef(null);
 
-                    <span className="font-bold text-green-700">
-                      {item.probability}
-                    </span>
-                  </div>
-                ))}
-              </div>
+    useEffect(() => () => {
+        predictionRequest.current?.abort();
+        weatherRequest.current?.abort();
+    }, []);
+
+    const handleChange = ({ target: { name, value } }) => {
+        setForm((previous) => ({ ...previous, [name]: value }));
+    };
+
+    const fetchTemperature = async (event) => {
+        event.preventDefault();
+        const location = weatherCity.trim();
+        if (!location || weatherRequest.current) return;
+
+        const controller = new AbortController();
+        weatherRequest.current = controller;
+        setWeatherLoading(true);
+        setWeatherMessage(null);
+        try {
+            let data = weather;
+            if (location.toLowerCase() !== city.trim().toLowerCase() || !Number.isFinite(data?.main?.temp)) {
+                const params = new URLSearchParams({ q: location, appid: WEATHER_API_KEY, units: 'metric' });
+                const response = await fetch(`https://api.openweathermap.org/data/2.5/weather?${params}`, {
+                    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+                });
+                if (!response.ok) {
+                    throw new Error(response.status === 404 ? 'City not found. Check the city name and try again.' : 'Weather lookup is temporarily unavailable.');
+                }
+                data = await response.json();
+            }
+            if (!Number.isFinite(data?.main?.temp)) throw new Error('Temperature is unavailable for this city.');
+            setForm((previous) => ({ ...previous, temperature: data.main.temp }));
+            setWeatherMessage({ text: `Temperature loaded for ${data.name || location}.`, error: false });
+        } catch (requestError) {
+            if (!controller.signal.aborted) {
+                const message = requestError instanceof TypeError || requestError.name === 'TimeoutError'
+                    ? 'Weather lookup is temporarily unavailable.'
+                    : requestError.message;
+                setWeatherMessage({ text: message, error: true });
+            }
+        } finally {
+            if (!controller.signal.aborted) setWeatherLoading(false);
+            weatherRequest.current = null;
+        }
+    };
+
+    const handlePredict = async (event) => {
+        event.preventDefault();
+        if (predictionRequest.current) return;
+
+        const numericFields = fields.map(({ key }) => [key, Number(form[key])]);
+        if (numericFields.some(([key, value]) => form[key] === '' || !Number.isFinite(value)) || Number(form.Area_in_hectares) <= 0) {
+            setPredictionError('Complete all fields and enter an area greater than zero.');
+            return;
+        }
+
+        const controller = new AbortController();
+        predictionRequest.current = controller;
+        setResult(null);
+        setPredictionError('');
+        setPredicting(true);
+        try {
+            const response = await fetch(`${API_URL}/predict`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ Crop_Type: form.Crop_Type, ...Object.fromEntries(numericFields) }),
+                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
+            });
+            const data = await response.json().catch(() => null);
+            if (!response.ok || !data?.recommended_crop) {
+                throw new Error(data?.error || 'Crop recommendations are temporarily unavailable.');
+            }
+            setResult(data);
+            onRecommendation?.(data);
+        } catch (requestError) {
+            if (!controller.signal.aborted) {
+                const message = requestError instanceof TypeError || requestError.name === 'TimeoutError'
+                    ? 'Could not reach the prediction service. Try again.'
+                    : requestError.message;
+                setPredictionError(message);
+            }
+        } finally {
+            if (!controller.signal.aborted) setPredicting(false);
+            predictionRequest.current = null;
+        }
+    };
+
+    return (
+        <div className="space-y-5">
+            <header>
+                <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">{t.cropRecommendation || 'Crop Recommendation'}</h1>
+                <p className="mt-2 text-sm text-slate-600">{t.cropRecommendationSubtitle || 'Enter your field conditions to compare suitable crops.'}</p>
+            </header>
+            {predictionError && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">{predictionError}</p>}
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+                <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7" aria-labelledby="field-details">
+                    <h2 id="field-details" className="text-xl font-semibold text-slate-900">Field details</h2>
+                    {sensorPrefill && fields.some(({ sensor }) => Number.isFinite(sensorPrefill[sensor])) && (
+                        <p className="mt-2 text-sm text-slate-600">{t.reviewSoilReadings || 'Review the prefilled readings and enter seasonal rainfall before continuing.'}</p>
+                    )}
+                    <form onSubmit={fetchTemperature} className="my-5 rounded-xl bg-stone-100 p-4">
+                        <label htmlFor="recommendation-city" className="text-sm font-medium text-slate-700">Weather lookup city</label>
+                        <div className="mt-1 flex flex-col gap-2 sm:flex-row">
+                            <input id="recommendation-city" value={weatherCity} onChange={(event) => { setWeatherCity(event.target.value); setWeatherMessage(null); }}
+                                required disabled={weatherLoading || !WEATHER_API_KEY} placeholder="Enter a city" className={`${fieldClass} !mt-0 min-w-0`} />
+                            <button type="submit" disabled={weatherLoading || !WEATHER_API_KEY}
+                                className="shrink-0 rounded-xl border border-emerald-800 px-3.5 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50 disabled:opacity-55">
+                                {weatherLoading ? 'Looking up…' : 'Get temperature'}
+                            </button>
+                        </div>
+                        {!WEATHER_API_KEY && <p className="mt-2 text-sm text-slate-600">Weather lookup is unavailable. You can enter the temperature manually.</p>}
+                        {weatherMessage && (
+                            <p className={`mt-2 text-sm ${weatherMessage.error ? 'text-red-800' : 'text-emerald-900'}`}
+                                role={weatherMessage.error ? 'alert' : 'status'}>{weatherMessage.text}</p>
+                        )}
+                    </form>
+
+                    <form onSubmit={handlePredict} className="space-y-5">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <label className="text-sm font-medium text-slate-700">
+                                Crop season
+                                <select name="Crop_Type" value={form.Crop_Type} onChange={handleChange} className={fieldClass}>
+                                    <option value="kharif">Kharif</option>
+                                    <option value="rabi">Rabi</option>
+                                    <option value="zaid">Zaid</option>
+                                </select>
+                            </label>
+                            {fields.map(({ key, label, translation, min, max }) => (
+                                <label key={key} className="text-sm font-medium text-slate-700">
+                                    {t[translation] || label}
+                                    <input type="number" step="any" name={key} value={form[key]} onChange={handleChange}
+                                        min={min} max={max} required className={fieldClass} />
+                                </label>
+                            ))}
+                        </div>
+                        <button type="submit" disabled={predicting || weatherLoading}
+                            className="w-full rounded-xl bg-[#174b35] px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-60">
+                            {predicting ? 'Getting recommendation…' : t.getRecommendation || 'Recommend crop'}
+                        </button>
+                    </form>
+                </section>
+
+                {result?.recommended_crop && <CropResult result={result} t={t} />}
             </div>
-
-            {/* Fertilizer Recommendation */}
-            <div className="mt-8">
-              <h3 className="text-2xl font-bold text-green-700 mb-4">
-                Fertilizer Recommendation
-              </h3>
-
-              <div className="space-y-3">
-                {fertilizers.map((item, index) => (
-                  <div
-                    key={index}
-                    className="bg-yellow-100 border-l-4 border-yellow-500 p-4 rounded-xl text-left"
-                  >
-                    🌱 {item}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </motion.div>
-    </div>
-  );
-};
+        </div>
+    );
+}
 
 export default CropRecommendation;
-

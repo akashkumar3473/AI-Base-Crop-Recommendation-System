@@ -271,7 +271,7 @@ AI-Generated Response
 ### Backend
 
 * Python
-* FastAPI
+* Flask
 * Uvicorn
 * REST APIs
 
@@ -369,100 +369,33 @@ BhoomiSense/
 
 ## ⚙️ Installation & Setup
 
-### 1. Clone the Repository
+Run these commands from the repository root with Python 3.11 and Node.js installed.
 
-```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
-cd BhoomiSense
+### Start Flask
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+.\.venv\Scripts\python.exe -m flask --app app run
 ```
 
----
+On macOS or Linux, use `.venv/bin/python` in place of `.\.venv\Scripts\python.exe`. Flask listens on `http://127.0.0.1:5000`.
 
-### 2. Backend Setup
+For Hugging Face chat, set `HUGGINGFACE_API_KEY` in the backend environment. Set a stable `SECRET_KEY` in a deployed backend to keep signed sessions valid across worker restarts. Accounts and sensor readings currently live in process memory and reset on restart. Register with email to start a local session.
 
-```bash
-cd backend
-```
+### Start Vite
 
-Create a virtual environment:
-
-```bash
-python -m venv venv
-```
-
-Activate it on Windows:
-
-```bash
-venv\Scripts\activate
-```
-
-Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
----
-
-### 3. Configure Environment Variables
-
-Create a `.env` file inside the backend directory.
-
-Example:
-
-```env
-HF_API_KEY=your_huggingface_api_key
-```
-
-Additional environment variables may be required depending on your backend configuration.
-
-> 🔐 Never upload API keys or `.env` files containing secrets to GitHub.
-
----
-
-### 4. Start the Backend
-
-For FastAPI/Uvicorn:
-
-```bash
-uvicorn app:app --reload
-```
-
-Or use the startup command defined by your project.
-
-The backend will normally be available at:
-
-```text
-http://127.0.0.1:8000
-```
-
----
-
-### 5. Start the Frontend
-
-Open another terminal:
+In a second terminal from the repository root, run the following commands.
 
 ```bash
 cd frontend
-```
-
-Install dependencies:
-
-```bash
-npm install
-```
-
-Start the development server:
-
-```bash
+npm ci
 npm run dev
 ```
 
-The frontend will normally be available at:
+Vite listens on `http://localhost:5173` and proxies API requests to Flask. Set `VITE_API_URL` to the Flask origin when deploying the frontend separately. To enable OpenWeather lookups locally, set `VITE_OPENWEATHER_API_KEY` in `frontend/.env.local` and restart Vite. Use a weather key intended for browser requests.
 
-```text
-http://localhost:3000
-```
+Run `npm run build` in `frontend` to produce the static bundle in `frontend/dist`.
 
 ---
 
@@ -478,7 +411,7 @@ Frontend
    └── Chatbot Request
           │
           ▼
-       FastAPI
+        Flask
           │
      ┌────┴─────┐
      ▼          ▼

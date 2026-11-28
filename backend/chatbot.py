@@ -15,6 +15,10 @@ API_URL = "https://router.huggingface.co/v1/chat/completions"
 MODEL = "meta-llama/Llama-3.1-8B-Instruct"
 
 
+class ChatbotUnavailableError(RuntimeError):
+    pass
+
+
 def ask_crop_chatbot(
     user_message: str,
     sensor_data=None,
@@ -22,7 +26,7 @@ def ask_crop_chatbot(
 ) -> str:
 
     if not HF_TOKEN:
-        return "Hugging Face API key is not configured."
+        raise ChatbotUnavailableError("The farming assistant is not configured")
 
     sensor_data = sensor_data or {}
     prediction_data = prediction_data or {}
@@ -290,20 +294,16 @@ Now answer the user's question.
             API_URL,
             headers=headers,
             json=payload,
-            timeout=60
+            timeout=(5, 25),
         )
 
         response.raise_for_status()
 
         data = response.json()
 
-        return data["choices"][0]["message"]["content"].strip()
-
-    except requests.exceptions.RequestException as e:
-        return f"AI service error: {str(e)}"
-
-    except (KeyError, IndexError, TypeError) as e:
-        return f"Unexpected AI response format: {str(e)}"
-
-    except Exception as e:
-        return f"Chatbot error: {str(e)}"
+        reply = data["choices"][0]["message"]["content"]
+        if not isinstance(reply, str) or not reply.strip():
+            raise ValueError("The AI service returned an empty reply")
+        return reply.strip()
+    except (requests.exceptions.RequestException, KeyError, IndexError, TypeError, ValueError) as error:
+        raise ChatbotUnavailableError("The farming assistant is temporarily unavailable") from error

@@ -1,41 +1,26 @@
-import Card from './Card';
+import { FiDroplet } from 'react-icons/fi';
 
-const RainwaterTank = ({ level, t }) => {
-    const displayLevel = Math.min(100, Math.max(0, level));
+function RainwaterTank({ level, t }) {
+    const displayLevel = Number.isFinite(level) ? Math.min(100, Math.max(0, level)) : null;
+
     return (
-        <Card className="flex flex-col hover:-translate-y-2 hover:shadow-blue-200/50">
-            <h3 className="text-2xl font-bold text-gray-800 mb-6">{t.rainwaterTank}</h3>
-            <div className="flex-grow flex flex-col items-center justify-center">
-                <div className="w-32 h-64 bg-gray-200 rounded-lg border-4 border-gray-300 overflow-hidden relative">
-                    <div 
-                        className="absolute bottom-0 w-full bg-blue-400 transition-all duration-1000 ease-in-out" 
-                        style={{ height: `${displayLevel}%` }}
-                    >
-                         <div 
-                            className="water-animation" 
-                            style={{ 
-                                backgroundImage: `url("data:image/svg+xml,%3csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M0 256s128-64 256-64 256 64 256 64v256H0z' fill='rgba(34,147,243,0.5)'/%3e%3c/svg%3e")`,
-                                backgroundSize: '100% 15px'
-                            }}
-                        />
-                         <div 
-                            className="water-animation" 
-                            style={{ 
-                                backgroundImage: `url("data:image/svg+xml,%3csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M0 256s128-64 256-64 256 64 256 64v256H0z' fill='rgba(34,147,243,0.8)'/%3e%3c/svg%3e")`,
-                                backgroundSize: '100% 15px',
-                                animationDelay: '1.5s',
-                                animationDuration: '4s'
-                            }}
-                        />
+        <section className="rounded-2xl border border-stone-200 bg-white p-5" aria-labelledby="tank-heading">
+            <h2 id="tank-heading" className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+                <FiDroplet aria-hidden="true" className="shrink-0 text-emerald-800" /> {t.rainwaterTank}
+            </h2>
+            {displayLevel === null ? (
+                <p className="mt-2 text-sm text-slate-600">{t.tankUnavailable || 'No tank reading available.'}</p>
+            ) : (
+                <>
+                    <p className="mt-2 text-sm font-semibold text-emerald-900">{Math.round(displayLevel)}%</p>
+                    <div role="meter" aria-labelledby="tank-heading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={displayLevel}
+                        className="mt-2 h-2 overflow-hidden rounded-full bg-stone-100">
+                        <div className="h-full rounded-full bg-emerald-700" style={{ width: `${displayLevel}%` }} />
                     </div>
-                    <div className="absolute inset-0 flex items-center justify-center">
-                        <span className="text-3xl font-bold text-white drop-shadow-md">{displayLevel.toFixed(0)}%</span>
-                    </div>
-                </div>
-                <div className="text-center mt-4"><p className="font-semibold text-gray-600">{t.capacity}</p><p className="text-lg font-bold text-gray-800">1000L</p></div>
-            </div>
-        </Card>
+                </>
+            )}
+        </section>
     );
-};
+}
 
 export default RainwaterTank;
