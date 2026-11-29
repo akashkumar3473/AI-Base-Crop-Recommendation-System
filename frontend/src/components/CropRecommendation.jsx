@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { API_URL } from '../config';
 import { getCurrentWeather } from '../currentWeather';
+
+const SowingPlanner = lazy(() => import('./SowingPlanner'));
 
 const cropImages = {
     rice: 'https://images.unsplash.com/photo-1536053296406-53f39f4e8d8f?auto=format&w=700&q=75',
@@ -63,6 +65,9 @@ function CropResult({ result, t }) {
                     </ul>
                 </div>
             )}
+            <a href="#sowing-planner" className="mt-6 inline-flex min-h-10 items-center rounded-lg border border-emerald-800 px-3.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50">
+                Plan sowing
+            </a>
         </section>
     );
 }
@@ -174,6 +179,12 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
         }
     };
 
+    const suggestedCrops = result?.recommended_crop
+        ? [...new Set([result.recommended_crop, ...(result.top_predictions || []).map(({ crop }) => crop)].filter(Boolean))]
+        : [];
+    const plannerLocation = weatherLocations.find((location) => location.id === weatherLocationId
+        && location.countryCode === 'IN' && location.district && location.state);
+
     return (
         <div className="space-y-5">
             <header>
@@ -252,6 +263,11 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
 
                 {result?.recommended_crop && <CropResult result={result} t={t} />}
             </div>
+            {suggestedCrops.length > 0 && (
+                <Suspense fallback={<p id="sowing-planner" role="status">{t.loading || 'Loading the sowing planner…'}</p>}>
+                    <SowingPlanner city={weatherCity} crops={suggestedCrops} initialLocation={plannerLocation} />
+                </Suspense>
+            )}
         </div>
     );
 }

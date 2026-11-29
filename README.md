@@ -31,6 +31,12 @@ BhoomiSense predicts suitable crops using important soil and environmental param
 
 The system provides crop recommendations based on the trained Machine Learning model.
 
+### District sowing planner
+
+Run a crop recommendation and select **Plan sowing**. Choose an Indian district or nearby town, enter the planned sowing date and irrigation availability, and check weather risks for each recommended crop. The planner assesses the selected date and the next two days and shows gaps in forecast coverage.
+
+The planner uses the Open-Meteo point forecast for the selected location. The official IMD district data feed requires approved access. The planner flags daily rain of at least 64.5 mm using IMD's heavy-rain threshold. It also checks thunderstorms, freezing air, and a three-day period with zero forecast rain. [Open-Meteo](https://open-meteo.com/) · [IMD district forecast](https://mausam.imd.gov.in/responsive/agromet_adv_ser_district_level_wx_forecast.php) · [IMD forecast criteria](https://mausam.imd.gov.in/imd_latest/contents/pdf/forecasting_sop.pdf)
+
 ---
 
 ### 🤖 2. AI Farming Chatbot
