@@ -13,12 +13,12 @@ from itsdangerous import BadSignature, URLSafeSerializer
 from werkzeug.security import check_password_hash, generate_password_hash, safe_join
 
 if __package__:
-    from .chatbot import ask_crop_chatbot
+    from .chatbot import CHAT_LANGUAGES, ask_crop_chatbot
     from .fertilizer_data import fertilizer_dictionary
     from .mandi_prices import MandiPricesUnavailable, lookup_mandi_prices
     from .ml_service import ml_service
 else:
-    from chatbot import ask_crop_chatbot
+    from chatbot import CHAT_LANGUAGES, ask_crop_chatbot
     from fertilizer_data import fertilizer_dictionary
     from mandi_prices import MandiPricesUnavailable, lookup_mandi_prices
     from ml_service import ml_service
@@ -363,6 +363,10 @@ def chat():
     if len(message) > 2000:
         return jsonify(success=False, error="Questions can be at most 2,000 characters"), 400
 
+    language = data.get("language", "en-IN")
+    if not isinstance(language, str) or language not in CHAT_LANGUAGES:
+        return jsonify(success=False, error="Choose a supported reply language"), 400
+
     history = _validated_chat_history(data.get("history"))
     if history is None:
         return jsonify(success=False, error="Chat history must contain up to six valid messages"), 400
@@ -389,6 +393,7 @@ def chat():
     try:
         response, source = ask_crop_chatbot(
             message, sensor_data=sensor_data, prediction_data=prediction, history=history,
+            language=language,
         )
     except Exception:
         app.logger.exception("Crop chatbot failed")
@@ -401,6 +406,7 @@ def chat():
         prediction=prediction,
         response=response,
         source=source,
+        reply_locale=language,
     ), 200
 
 

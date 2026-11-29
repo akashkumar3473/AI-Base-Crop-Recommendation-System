@@ -55,6 +55,10 @@ The planner's selected district can be reused for prices. When the selected dist
 
 BhoomiSense includes a farming assistant that answers common questions and explains the crop recommendation from your current session. It can use Hugging Face for open-ended questions when a model is configured.
 
+Choose a language in the assistant, tap the microphone, and review or edit the transcript before sending it. Voice questions are read aloud by default when your device has a matching voice. You can turn automatic playback off or use **Listen** beside a reply. The assistant supports English, Hindi, Bengali, Marathi, Punjabi, Gujarati, Tamil, Telugu, Odia, Kannada and Malayalam.
+
+Microphone recognition and read-aloud use your browser and device's speech services, so language availability varies. The browser may send audio to its recognition service. BhoomiSense sends the transcript to its chat API. You can still type and read replies when speech is unavailable. [Web Speech API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API)
+
 The chatbot can understand agricultural questions and provide contextual guidance related to:
 
 * 🌱 Crop selection

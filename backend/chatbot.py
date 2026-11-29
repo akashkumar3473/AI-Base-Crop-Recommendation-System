@@ -1,5 +1,6 @@
 import logging
 import os
+from unicodedata import name as unicode_name
 
 import requests
 from dotenv import load_dotenv
@@ -18,6 +19,19 @@ HF_TOKEN = os.getenv("HUGGINGFACE_API_KEY", "").strip()
 
 API_URL = "https://router.huggingface.co/v1/chat/completions"
 MODEL = os.getenv("HUGGINGFACE_MODEL", "").strip() or "meta-llama/Llama-3.1-8B-Instruct"
+CHAT_LANGUAGES = {
+    "en-IN": ("English (India)", ""),
+    "hi-IN": ("Hindi", "DEVANAGARI"),
+    "bn-IN": ("Bengali", "BENGALI"),
+    "mr-IN": ("Marathi", "DEVANAGARI"),
+    "pa-IN": ("Punjabi (Gurmukhi)", "GURMUKHI"),
+    "gu-IN": ("Gujarati", "GUJARATI"),
+    "ta-IN": ("Tamil", "TAMIL"),
+    "te-IN": ("Telugu", "TELUGU"),
+    "or-IN": ("Odia", "ORIYA"),
+    "kn-IN": ("Kannada", "KANNADA"),
+    "ml-IN": ("Malayalam", "MALAYALAM"),
+}
 
 
 class ChatbotUnavailableError(RuntimeError):
@@ -29,26 +43,28 @@ def ask_crop_chatbot(
     sensor_data=None,
     prediction_data=None,
     history=None,
+    language="en-IN",
 ) -> tuple[str, str]:
     sensor_data = sensor_data or {}
     prediction_data = prediction_data or {}
     history = history or []
-    contextual = contextual_farm_reply(user_message, sensor_data, prediction_data, history)
+    contextual = contextual_farm_reply(user_message, sensor_data, prediction_data, history, language)
     if contextual:
         return contextual, "local"
 
     if HF_TOKEN:
         try:
-            return _ask_hugging_face(user_message, sensor_data, prediction_data, history), "huggingface"
+            return _ask_hugging_face(user_message, sensor_data, prediction_data, history, language), "huggingface"
         except ChatbotUnavailableError as error:
             cause = error.__cause__
             status = getattr(getattr(cause, "response", None), "status_code", None)
             logger.warning("Hugging Face chat unavailable (%s, HTTP %s); using built-in guidance", type(cause).__name__, status)
 
-    return general_farm_reply(user_message), "local"
+    return general_farm_reply(user_message, language), "local"
 
 
-def _ask_hugging_face(user_message, sensor_data, prediction_data, history):
+def _ask_hugging_face(user_message, sensor_data, prediction_data, history, language):
+    language_name, script = CHAT_LANGUAGES[language]
 
     # ---------------------------------------------------------
     # ML PREDICTION DATA
@@ -282,7 +298,7 @@ Do not repeat all available data unless requested.
 
 Do not expose internal implementation details.
 
-Now answer the user's question.
+Write the entire reply in {language_name} ({language}), even if prior messages were in another language.
 """
 
     # ---------------------------------------------------------
@@ -330,6 +346,8 @@ Now answer the user's question.
         reply = data["choices"][0]["message"]["content"]
         if not isinstance(reply, str) or not reply.strip():
             raise ValueError("The AI service returned an empty reply")
+        if script and not any(unicode_name(char, "").startswith(script) for char in reply if char.isalpha()):
+            raise ValueError("The AI service did not use the requested script")
         return reply.strip()
     except (requests.exceptions.RequestException, KeyError, IndexError, TypeError, ValueError) as error:
         raise ChatbotUnavailableError("The farming assistant is temporarily unavailable") from error
