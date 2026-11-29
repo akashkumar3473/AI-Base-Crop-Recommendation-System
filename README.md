@@ -31,6 +31,12 @@ BhoomiSense predicts suitable crops using important soil and environmental param
 
 The system provides crop recommendations based on the trained Machine Learning model.
 
+### Soil Health Card scanner
+
+Open **Crop Recommendation** and scan a photo or PDF of your Soil Health Card. Recognition runs in the browser. Compare the detected nitrogen, phosphorus, potassium and pH with the card, confirm their units, then apply the values you want to use. The crop form uses elemental nutrient concentrations in mg/kg, which is the sensor display convention.
+
+For a result reported in kg/ha, use the laboratory's conversion factor or the sampling depth and dry soil bulk density used for that report. The review also supports phosphorus reported as P₂O₅ and potassium reported as K₂O. The preview shows values in the units the crop form uses. [Soil Health Card program](https://soilhealth.dac.gov.in/) · [Soil nutrient conversion reference](https://ask.ifas.ufl.edu/publication/HS1229)
+
 ### District sowing planner
 
 Run a crop recommendation and select **Plan sowing**. Choose an Indian district or nearby town, enter the planned sowing date and irrigation availability, and check weather risks for each recommended crop. The planner assesses the selected date and the next two days and shows gaps in forecast coverage.

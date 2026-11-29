@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { API_URL } from '../config';
 import { getCurrentWeather } from '../currentWeather';
+import SoilCardScanner from './SoilCardScanner';
 
 const SowingPlanner = lazy(() => import('./SowingPlanner'));
 const MandiPrices = lazy(() => import('./MandiPrices'));
@@ -13,9 +14,9 @@ const cropImages = {
 };
 
 const fields = [
-    { key: 'N', label: 'Nitrogen (N)', translation: 'nitrogen', sensor: 'nitrogen', min: 0 },
-    { key: 'P', label: 'Phosphorus (P)', translation: 'phosphorus', sensor: 'phosphorus', min: 0 },
-    { key: 'K', label: 'Potassium (K)', translation: 'potassium', sensor: 'potassium', min: 0 },
+    { key: 'N', label: 'Nitrogen (N)', translation: 'nitrogen', sensor: 'nitrogen', unit: 'mg/kg', min: 0 },
+    { key: 'P', label: 'Phosphorus (P)', translation: 'phosphorus', sensor: 'phosphorus', unit: 'mg/kg', min: 0 },
+    { key: 'K', label: 'Potassium (K)', translation: 'potassium', sensor: 'potassium', unit: 'mg/kg', min: 0 },
     { key: 'pH', label: 'Soil pH', sensor: 'ph', min: 0, max: 14 },
     { key: 'rainfall', label: 'Seasonal rainfall (mm)', translation: 'seasonalRainfall', min: 0 },
     { key: 'temperature', label: 'Temperature (°C)', sensor: 'temperature', min: -50, max: 60 },
@@ -107,6 +108,12 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
 
     const handleChange = ({ target: { name, value } }) => {
         setForm((previous) => ({ ...previous, [name]: value }));
+    };
+
+    const applySoilCard = (values) => {
+        setForm((previous) => ({ ...previous, ...values }));
+        setPredictionError('');
+        setResult(null);
     };
 
     const fetchTemperature = async (event) => {
@@ -205,6 +212,7 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
                     {sensorPrefill && fields.some(({ sensor }) => Number.isFinite(sensorPrefill[sensor])) && (
                         <p className="mt-2 text-sm text-slate-600">{t.reviewSoilReadings || 'Review the prefilled readings and enter seasonal rainfall before continuing.'}</p>
                     )}
+                    <SoilCardScanner onApply={applySoilCard} disabled={predicting} />
                     <form onSubmit={fetchTemperature} className="my-5 rounded-xl bg-stone-100 p-4">
                         <label htmlFor="recommendation-city" className="text-sm font-medium text-slate-700">Weather lookup city</label>
                         <div className="mt-1 flex flex-col gap-2 sm:flex-row">
@@ -253,9 +261,10 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
                                     <option value="zaid">Zaid</option>
                                 </select>
                             </label>
-                            {fields.map(({ key, label, translation, min, max }) => (
+                            {fields.map(({ key, label, translation, unit, min, max }) => (
                                 <label key={key} className="text-sm font-medium text-slate-700">
                                     {t[translation] || label}
+                                    {unit && <span className="ml-1 font-normal text-slate-600">({unit})</span>}
                                     <input type="number" step="any" name={key} value={form[key]} onChange={handleChange}
                                         min={min} max={max} required className={fieldClass} />
                                 </label>
