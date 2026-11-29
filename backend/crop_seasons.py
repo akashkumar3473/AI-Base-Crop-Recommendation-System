@@ -1,4 +1,11 @@
 crop_seasons = {
+    "wheat": ["Rabi"],
+    "chickpea": ["Rabi"],
+    "mustard": ["Rabi"],
+    "lentil": ["Rabi"],
+    "watermelon": ["Zaid"],
+    "muskmelon": ["Zaid"],
+    "cucumber": ["Zaid"],
     "rice": ["Kharif"],
     "maize": ["Kharif", "Rabi"],
     "cotton": ["Kharif"],

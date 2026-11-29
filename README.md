@@ -51,6 +51,8 @@ The chatbot can understand agricultural questions and provide contextual guidanc
 * 🌾 Rabi crops
 * 🌻 Zaid crops
 
+Seasonal suggestions include examples from Indian crop calendars. Check the sowing window for your district and variety before planting. [ICAR crop calendar](https://www.icar.gov.in/sites/default/files/Circulars/India_BRICS_Agriculture_Report.pdf) · [Bihar Agriculture Department](https://betastate.bihar.gov.in/krishi/introduction)
+
 ---
 
 ### 🧠 3. ML Prediction Awareness

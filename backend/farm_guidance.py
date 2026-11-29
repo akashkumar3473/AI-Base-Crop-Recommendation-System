@@ -45,6 +45,10 @@ def _season_examples(season):
     return [crop.capitalize() for crop, seasons in crop_seasons.items() if season in seasons]
 
 
+def _mentioned_crop(query):
+    return next((crop for crop in crop_seasons if re.search(rf"\b{re.escape(crop)}\b", query)), None)
+
+
 def _crop_reply(prediction):
     crop = prediction.get("recommended_crop")
     if not crop:
@@ -81,10 +85,15 @@ def contextual_farm_reply(message, sensor_data, prediction, history):
             if item["role"] == "user" and (match := _SEASON.search(item["content"].casefold())):
                 season = match
                 break
-    if season and (asks_about_season or query.strip("?.! ") == season[0]):
+    if season:
         season_name = season[0].capitalize()
-        choices = ", ".join(_season_examples(season_name))
-        return f"BhoomiSense lists {choices} as {season_name} crop examples. Tell me your district and whether you have irrigation to narrow down the options."
+        crop = _mentioned_crop(query)
+        if crop:
+            seasons = ", ".join(crop_seasons[crop])
+            return f"BhoomiSense lists {crop} for {seasons}. Check your district's sowing window and water availability before choosing a variety."
+        if asks_about_season or query.strip("?.! ") == season[0]:
+            choices = ", ".join(_season_examples(season_name)[:5])
+            return f"BhoomiSense lists {choices} as {season_name} crop examples. Tell me your district and whether you have irrigation to narrow down the options."
     if crop_choice:
         return _crop_reply(prediction)
     if re.search(r"\b(?:sensor|sensors|live readings?)\b", query):
@@ -97,9 +106,10 @@ def contextual_farm_reply(message, sensor_data, prediction, history):
 def general_farm_reply(message):
     query = message.casefold().strip()
     if re.search(r"\b(?:when|season|sow|plant|grow)\b", query):
-        for crop, seasons in crop_seasons.items():
-            if re.search(rf"\b{re.escape(crop)}\b", query):
-                return f"BhoomiSense lists {crop} for {', '.join(seasons)}. Sowing dates vary by district, variety, and water availability. What district and planting month are you considering?"
+        crop = _mentioned_crop(query)
+        if crop:
+            seasons = ", ".join(crop_seasons[crop])
+            return f"BhoomiSense lists {crop} for {seasons}. Sowing dates vary by district, variety, and water availability. What district and planting month are you considering?"
     for pattern, reply in _TOPICS:
         if re.search(pattern, query):
             return reply
