@@ -35,7 +35,7 @@ The system provides crop recommendations based on the trained Machine Learning m
 
 ### 🤖 2. AI Farming Chatbot
 
-BhoomiSense includes an intelligent **Hugging Face-powered AI chatbot** that acts as a virtual farming assistant.
+BhoomiSense includes a farming assistant that answers common questions and explains the crop recommendation from your current session. It can use Hugging Face for open-ended questions when a model is configured.
 
 The chatbot can understand agricultural questions and provide contextual guidance related to:
 
@@ -381,7 +381,7 @@ python -m venv .venv
 
 On macOS or Linux, use `.venv/bin/python` in place of `.\.venv\Scripts\python.exe`. Flask listens on `http://127.0.0.1:5000`.
 
-For Hugging Face chat, set `HUGGINGFACE_API_KEY` in the backend environment. Set a stable `SECRET_KEY` in a deployed backend to keep signed sessions valid across worker restarts. Accounts and sensor readings currently live in process memory and reset on restart. Register with email to start a local session.
+The assistant can answer common farming questions without an API key. For open-ended chat, configure `HUGGINGFACE_API_KEY` with inference access and available credits. Set `HUGGINGFACE_MODEL` to choose a supported chat model. Set a stable `SECRET_KEY` in a deployed backend to keep signed sessions valid across worker restarts. Accounts and sensor readings currently live in process memory and reset on restart. Register with email to start a local session.
 
 ### Start Vite
 

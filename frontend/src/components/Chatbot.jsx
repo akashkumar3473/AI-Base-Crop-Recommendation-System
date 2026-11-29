@@ -3,6 +3,23 @@ import { FiMessageCircle, FiSend, FiX } from 'react-icons/fi';
 import { API_URL } from '../config';
 
 const greeting = { role: 'assistant', content: 'Ask me about crops, soil, fertilizer or irrigation.' };
+const maxQuestionLength = 2000;
+const suggestedQuestions = [
+    { label: 'Crop suggestions', question: 'What crops could I grow this season?' },
+    { label: 'Soil health', question: 'How can I improve my soil health?' },
+    { label: 'Irrigation', question: 'How do I know when my crops need water?' },
+];
+
+async function requestReply(payload, signal) {
+    const response = await fetch(`${API_URL}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal,
+    });
+    const data = await response.json().catch(() => null);
+    return { response, data };
+}
 
 function Chatbot({ prediction }) {
     const [open, setOpen] = useState(false);
@@ -37,20 +54,26 @@ function Chatbot({ prediction }) {
 
         const controller = new AbortController();
         request.current = controller;
-        setMessages((previous) => [...previous, { role: 'user', content: question }]);
+        const conversation = messages.at(-1)?.role === 'user' ? messages.slice(0, -1) : messages;
+        const history = conversation.slice(1).slice(-6).map(({ role, content }) => ({
+            role,
+            content: content.slice(0, role === 'assistant' ? 4000 : maxQuestionLength),
+        }));
+        setMessages([...conversation, { role: 'user', content: question }]);
         setMessage('');
         setError('');
         setLoading(true);
         try {
-            const response = await fetch(`${API_URL}/api/chat`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: question, ...(prediction && { prediction }) }),
-                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35000)]),
-            });
-            const data = await response.json().catch(() => null);
+            const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(35000)]);
+            const payload = { message: question, history };
+            const token = prediction?.context_token;
+            let reply = await requestReply(token ? { ...payload, prediction: { context_token: token } } : payload, signal);
+            if (token && reply.response.status === 400 && reply.data?.code === 'invalid_prediction_context') {
+                reply = await requestReply(payload, signal);
+            }
+            const { response, data } = reply;
             if (!response.ok || typeof data?.response !== 'string' || !data.response.trim()) {
-                throw new Error(data?.error || 'The assistant is temporarily unavailable.');
+                throw new Error(data?.error || 'Could not get a reply. Try again.');
             }
             setMessages((previous) => [...previous, { role: 'assistant', content: data.response }]);
         } catch (requestError) {
@@ -101,6 +124,19 @@ function Chatbot({ prediction }) {
                                 <span className="sr-only">{role === 'user' ? 'You ' : 'Assistant '}</span>{content}
                             </p>
                         ))}
+                        {messages.length === 1 && (
+                            <div className="flex flex-wrap gap-2" aria-label="Example questions" role="group">
+                                {suggestedQuestions.map(({ label, question }) => (
+                                    <button key={label} type="button" className="rounded-full border border-emerald-800/30 bg-white px-3 py-1.5 text-xs font-medium text-emerald-900 hover:bg-emerald-50"
+                                        onClick={() => {
+                                            setMessage(question);
+                                            input.current?.focus();
+                                        }}>
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                         {loading && <p className="text-xs text-slate-600">Getting a reply…</p>}
                         {error && <p role="alert" className="text-xs text-red-800">{error}</p>}
                     </div>
@@ -108,7 +144,7 @@ function Chatbot({ prediction }) {
                     <form onSubmit={send} className="flex items-end gap-2 border-t border-stone-200 bg-white p-3">
                         <label className="min-w-0 flex-1">
                             <span className="sr-only">Ask a farming question</span>
-                            <textarea rows={2} ref={input} value={message} onChange={(event) => setMessage(event.target.value)}
+                            <textarea rows={2} ref={input} value={message} maxLength={maxQuestionLength} onChange={(event) => setMessage(event.target.value)}
                                 onKeyDown={handleInputKeydown} placeholder="Ask a farming question"
                                 className="block w-full resize-none rounded-xl border border-stone-300 p-2.5 text-sm text-slate-900 focus:border-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-800/20" />
                         </label>

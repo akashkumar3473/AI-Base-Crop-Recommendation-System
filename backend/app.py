@@ -13,11 +13,11 @@ from itsdangerous import BadSignature, URLSafeSerializer
 from werkzeug.security import check_password_hash, generate_password_hash, safe_join
 
 if __package__:
-    from .chatbot import ChatbotUnavailableError, ask_crop_chatbot
+    from .chatbot import ask_crop_chatbot
     from .fertilizer_data import fertilizer_dictionary
     from .ml_service import ml_service
 else:
-    from chatbot import ChatbotUnavailableError, ask_crop_chatbot
+    from chatbot import ask_crop_chatbot
     from fertilizer_data import fertilizer_dictionary
     from ml_service import ml_service
 
@@ -331,34 +331,63 @@ def get_ml_status():
 # AI CHATBOT
 # ============================================================
 
+def _validated_chat_history(history):
+    if history is None:
+        return []
+    if not isinstance(history, list) or len(history) > 6:
+        return None
+
+    messages = []
+    for item in history:
+        if not isinstance(item, dict):
+            return None
+        role, content = item.get("role"), item.get("content")
+        if role not in ("user", "assistant") or not isinstance(content, str) or not content.strip():
+            return None
+        content = content.strip()
+        if len(content) > (2000 if role == "user" else 4000):
+            return None
+        messages.append({"role": role, "content": content})
+    return messages
+
+
 @app.route('/api/chat', methods=['POST'])
 def chat():
     data = request.get_json(silent=True)
     message = data.get("message") if isinstance(data, dict) else None
     if not isinstance(message, str) or not message.strip():
         return jsonify(success=False, error="Message is required"), 400
+    message = message.strip()
+    if len(message) > 2000:
+        return jsonify(success=False, error="Questions can be at most 2,000 characters"), 400
+
+    history = _validated_chat_history(data.get("history"))
+    if history is None:
+        return jsonify(success=False, error="Chat history must contain up to six valid messages"), 400
 
     prediction = {}
     supplied_prediction = data.get("prediction")
     if supplied_prediction is not None:
         token = supplied_prediction.get("context_token") if isinstance(supplied_prediction, dict) else None
-        if not isinstance(token, str):
-            return jsonify(success=False, error="Run a new crop prediction before discussing it"), 400
-        try:
-            prediction = prediction_serializer.loads(token)
-        except BadSignature:
-            return jsonify(success=False, error="Run a new crop prediction before discussing it"), 400
+        prediction = None
+        if isinstance(token, str):
+            try:
+                prediction = prediction_serializer.loads(token)
+            except BadSignature:
+                pass
+        if not isinstance(prediction, dict):
+            return jsonify(
+                success=False,
+                code="invalid_prediction_context",
+                error="Run a new crop prediction before discussing it",
+            ), 400
 
     with sensor_lock:
         sensor_data = latest_sensor_data.copy()
-    message = message.strip()
     try:
-        response = ask_crop_chatbot(
-            message, sensor_data=sensor_data, prediction_data=prediction,
+        response, source = ask_crop_chatbot(
+            message, sensor_data=sensor_data, prediction_data=prediction, history=history,
         )
-    except ChatbotUnavailableError as error:
-        app.logger.warning("Crop chatbot is unavailable", exc_info=error.__cause__ is not None)
-        return jsonify(success=False, error=str(error)), 503
     except Exception:
         app.logger.exception("Crop chatbot failed")
         return jsonify(success=False, error="Could not generate a reply"), 502
@@ -369,6 +398,7 @@ def chat():
         sensor_data=sensor_data,
         prediction=prediction,
         response=response,
+        source=source,
     ), 200
 
 

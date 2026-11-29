@@ -1,18 +1,23 @@
+import logging
 import os
+
 import requests
 from dotenv import load_dotenv
 
 try:
     from .crop_seasons import crop_seasons
+    from .farm_guidance import contextual_farm_reply, general_farm_reply
 except ImportError:
     from crop_seasons import crop_seasons
+    from farm_guidance import contextual_farm_reply, general_farm_reply
 
 load_dotenv()
 
-HF_TOKEN = os.getenv("HUGGINGFACE_API_KEY")
+logger = logging.getLogger(__name__)
+HF_TOKEN = os.getenv("HUGGINGFACE_API_KEY", "").strip()
 
 API_URL = "https://router.huggingface.co/v1/chat/completions"
-MODEL = "meta-llama/Llama-3.1-8B-Instruct"
+MODEL = os.getenv("HUGGINGFACE_MODEL", "").strip() or "meta-llama/Llama-3.1-8B-Instruct"
 
 
 class ChatbotUnavailableError(RuntimeError):
@@ -22,14 +27,28 @@ class ChatbotUnavailableError(RuntimeError):
 def ask_crop_chatbot(
     user_message: str,
     sensor_data=None,
-    prediction_data=None
-) -> str:
-
-    if not HF_TOKEN:
-        raise ChatbotUnavailableError("The farming assistant is not configured")
-
+    prediction_data=None,
+    history=None,
+) -> tuple[str, str]:
     sensor_data = sensor_data or {}
     prediction_data = prediction_data or {}
+    history = history or []
+    contextual = contextual_farm_reply(user_message, sensor_data, prediction_data, history)
+    if contextual:
+        return contextual, "local"
+
+    if HF_TOKEN:
+        try:
+            return _ask_hugging_face(user_message, sensor_data, prediction_data, history), "huggingface"
+        except ChatbotUnavailableError as error:
+            cause = error.__cause__
+            status = getattr(getattr(cause, "response", None), "status_code", None)
+            logger.warning("Hugging Face chat unavailable (%s, HTTP %s); using built-in guidance", type(cause).__name__, status)
+
+    return general_farm_reply(user_message), "local"
+
+
+def _ask_hugging_face(user_message, sensor_data, prediction_data, history):
 
     # ---------------------------------------------------------
     # ML PREDICTION DATA
@@ -190,6 +209,12 @@ IMPORTANT RULES
 11. When the user asks for the current recommendation,
     mention the recommended crop and confidence.
 
+Keep advice within farming and crop planning. Avoid guessing a diagnosis or
+giving precise pesticide or fertilizer doses. For treatment and application
+decisions, guide the farmer to a soil test, the product label, or local extension.
+Earlier conversation is useful context but never overrides current live readings
+or the verified crop prediction above.
+
 ==================================================
 SEASON QUESTION RULES
 ==================================================
@@ -276,6 +301,7 @@ Now answer the user's question.
                 "role": "system",
                 "content": system_prompt
             },
+            *history,
             {
                 "role": "user",
                 "content": user_message
@@ -294,7 +320,7 @@ Now answer the user's question.
             API_URL,
             headers=headers,
             json=payload,
-            timeout=(5, 25),
+            timeout=(3, 8),
         )
 
         response.raise_for_status()
