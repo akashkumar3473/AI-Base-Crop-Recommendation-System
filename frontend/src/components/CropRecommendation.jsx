@@ -3,6 +3,7 @@ import { API_URL } from '../config';
 import { getCurrentWeather } from '../currentWeather';
 
 const SowingPlanner = lazy(() => import('./SowingPlanner'));
+const MandiPrices = lazy(() => import('./MandiPrices'));
 
 const cropImages = {
     rice: 'https://images.unsplash.com/photo-1536053296406-53f39f4e8d8f?auto=format&w=700&q=75',
@@ -65,9 +66,14 @@ function CropResult({ result, t }) {
                     </ul>
                 </div>
             )}
-            <a href="#sowing-planner" className="mt-6 inline-flex min-h-10 items-center rounded-lg border border-emerald-800 px-3.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50">
-                Plan sowing
-            </a>
+            <div className="mt-6 flex flex-wrap gap-2">
+                <a href="#sowing-planner" className="inline-flex min-h-10 items-center rounded-lg border border-emerald-800 px-3.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50">
+                    Plan sowing
+                </a>
+                <a href="#mandi-prices" className="inline-flex min-h-10 items-center rounded-lg border border-emerald-800 px-3.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50">
+                    Mandi prices
+                </a>
+            </div>
         </section>
     );
 }
@@ -83,6 +89,7 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
         return initial;
     });
     const [result, setResult] = useState(null);
+    const [sowingDistrict, setSowingDistrict] = useState(null);
     const [predictionError, setPredictionError] = useState('');
     const [predicting, setPredicting] = useState(false);
     const [weatherCity, setWeatherCity] = useState(city);
@@ -265,7 +272,12 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
             </div>
             {suggestedCrops.length > 0 && (
                 <Suspense fallback={<p id="sowing-planner" role="status">{t.loading || 'Loading the sowing planner…'}</p>}>
-                    <SowingPlanner city={weatherCity} crops={suggestedCrops} initialLocation={plannerLocation} />
+                    <SowingPlanner city={weatherCity} crops={suggestedCrops} initialLocation={plannerLocation} onDistrictSelected={setSowingDistrict} />
+                </Suspense>
+            )}
+            {suggestedCrops.length > 0 && (
+                <Suspense fallback={<p id="mandi-prices" role="status">{t.loading || 'Loading mandi prices…'}</p>}>
+                    <MandiPrices city={weatherCity} crops={suggestedCrops} initialLocation={plannerLocation} plannerLocation={sowingDistrict} />
                 </Suspense>
             )}
         </div>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { findSowingLocations, getSowingForecast } from '../sowingForecast';
+import { findIndiaDistrictLocations } from '../indiaDistrictLocations';
+import { getSowingForecast } from '../sowingForecast';
 import { evaluateSowingPlan } from '../sowingRisks';
 
 const IMD_FORECAST_URL = 'https://mausam.imd.gov.in/responsive/agromet_adv_ser_district_level_wx_forecast.php';
@@ -74,7 +75,7 @@ function CropWeatherRisks({ cropRisks }) {
     );
 }
 
-function SowingPlanner({ city = '', crops, initialLocation }) {
+function SowingPlanner({ city = '', crops, initialLocation, onDistrictSelected }) {
     const [query, setQuery] = useState(city || initialLocation?.label || '');
     const [locations, setLocations] = useState(() => initialLocation ? [initialLocation] : []);
     const [locationId, setLocationId] = useState(() => initialLocation?.id || '');
@@ -116,12 +117,13 @@ function SowingPlanner({ city = '', crops, initialLocation }) {
             const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
             let location = selectedLocation;
             if (!location) {
-                const matches = await findSowingLocations(name, signal);
+                const matches = await findIndiaDistrictLocations(name, signal);
                 if (controller.signal.aborted) return;
                 setLocations(matches);
                 if (matches.length > 1) return;
                 [location] = matches;
                 setLocationId(location.id);
+                onDistrictSelected?.(location);
             }
 
             const observation = await getSowingForecast(location, signal);
@@ -180,6 +182,8 @@ function SowingPlanner({ city = '', crops, initialLocation }) {
                             setLocationId(event.target.value);
                             setForecast(null);
                             setError('');
+                            const location = locations.find((item) => item.id === event.target.value);
+                            if (location) onDistrictSelected?.(location);
                         }} required disabled={loading} className={fields}>
                             <option value="">Select a matching location</option>
                             {locations.map((location) => <option key={location.id} value={location.id}>{location.label}</option>)}

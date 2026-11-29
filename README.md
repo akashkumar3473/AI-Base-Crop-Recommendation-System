@@ -37,6 +37,12 @@ Run a crop recommendation and select **Plan sowing**. Choose an Indian district 
 
 The planner uses the Open-Meteo point forecast for the selected location. The official IMD district data feed requires approved access. The planner flags daily rain of at least 64.5 mm using IMD's heavy-rain threshold. It also checks thunderstorms, freezing air, and a three-day period with zero forecast rain. [Open-Meteo](https://open-meteo.com/) · [IMD district forecast](https://mausam.imd.gov.in/responsive/agromet_adv_ser_district_level_wx_forecast.php) · [IMD forecast criteria](https://mausam.imd.gov.in/imd_latest/contents/pdf/forecasting_sop.pdf)
 
+### Nearby mandi prices
+
+Run a crop recommendation and select **Mandi prices**. Choose a recommended crop and an Indian district or nearby town. BhoomiSense checks the last seven calendar days in India and displays up to 12 recent listings by market, variety and grade. Each row includes the trade date and wholesale modal price in rupees per quintal. The modal price is the price at which most trade was reported for that listing.
+
+The planner's selected district can be reused for prices. When the selected district has no matching reports, the app labels results from elsewhere in the same state. Reporting varies by market and crop. The reports come from AGMARKNET through India API under the Government Open Data License – India. [AGMARKNET dataset](https://data.gov.in/catalog/current-daily-price-various-commodities-various-markets-mandi) · [India API](https://api.dharun.dev/docs/mandi)
+
 ---
 
 ### 🤖 2. AI Farming Chatbot

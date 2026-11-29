@@ -15,10 +15,12 @@ from werkzeug.security import check_password_hash, generate_password_hash, safe_
 if __package__:
     from .chatbot import ask_crop_chatbot
     from .fertilizer_data import fertilizer_dictionary
+    from .mandi_prices import MandiPricesUnavailable, lookup_mandi_prices
     from .ml_service import ml_service
 else:
     from chatbot import ask_crop_chatbot
     from fertilizer_data import fertilizer_dictionary
+    from mandi_prices import MandiPricesUnavailable, lookup_mandi_prices
     from ml_service import ml_service
 
 
@@ -405,6 +407,18 @@ def chat():
 # ============================================================
 # DASHBOARD DATA
 # ============================================================
+
+@app.route('/api/mandi-prices', methods=['GET'])
+def mandi_prices():
+    fields = {name: request.args.get(name, "").strip() for name in ("state", "district", "crop")}
+    if any(not value or len(value) > 100 for value in fields.values()):
+        return jsonify(error="Choose a state, district and crop to check mandi prices."), 400
+    try:
+        return jsonify(lookup_mandi_prices(**fields))
+    except MandiPricesUnavailable:
+        app.logger.warning("Mandi prices feed unavailable")
+        return jsonify(error="Could not load mandi prices. Try again in a moment."), 503
+
 
 @app.route('/api/dashboard-data', methods=['GET'])
 def get_dashboard_data():
