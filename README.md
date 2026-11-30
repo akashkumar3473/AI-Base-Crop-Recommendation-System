@@ -49,6 +49,12 @@ Run a crop recommendation and select **Mandi prices**. Choose a recommended crop
 
 The planner's selected district can be reused for prices. When the selected district has no matching reports, the app labels results from elsewhere in the same state. Reporting varies by market and crop. The reports come from AGMARKNET through India API under the Government Open Data License – India. [AGMARKNET dataset](https://data.gov.in/catalog/current-daily-price-various-commodities-various-markets-mandi) · [India API](https://api.dharun.dev/docs/mandi)
 
+### Crop profitability
+
+Choose **Compare profitability** after a crop recommendation. Compare up to three crops for the same field by entering expected yield in quintals per acre, cultivation expenses, irrigation costs, harvesting and selling costs, and a selling price per quintal. You can copy a recent mandi price into the estimate and edit it for your expected harvest price.
+
+The calculator shows estimated profit per acre and for the whole field, return on investment, and the selling price needed to break even. Adjust the yield and price drops to see how lower sales could affect profit while costs stay fixed. Profitability estimates use the yields you enter.
+
 ---
 
 ### 🤖 2. AI Farming Chatbot

@@ -5,6 +5,7 @@ import SoilCardScanner from './SoilCardScanner';
 
 const SowingPlanner = lazy(() => import('./SowingPlanner'));
 const MandiPrices = lazy(() => import('./MandiPrices'));
+const CropProfitability = lazy(() => import('./CropProfitability'));
 
 const cropImages = {
     rice: 'https://images.unsplash.com/photo-1536053296406-53f39f4e8d8f?auto=format&w=700&q=75',
@@ -25,7 +26,7 @@ const fields = [
 
 const fieldClass = 'mt-1 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-slate-900 focus:border-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-800/20';
 
-function CropResult({ result, t }) {
+function CropResult({ result, t, profitabilityOpen, onOpenProfitability }) {
     const { recommended_crop: crop, confidence, top_predictions: suggestions = [],
         predictions: yieldPredictions = [], fertilizer_recommendation: fertilizers = [] } = result;
     const image = cropImages[crop.toLowerCase()];
@@ -74,6 +75,11 @@ function CropResult({ result, t }) {
                 <a href="#mandi-prices" className="inline-flex min-h-10 items-center rounded-lg border border-emerald-800 px-3.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50">
                     Mandi prices
                 </a>
+                <button type="button" aria-expanded={profitabilityOpen}
+                    aria-controls={profitabilityOpen ? 'crop-profitability' : undefined} onClick={onOpenProfitability}
+                    className="inline-flex min-h-10 items-center rounded-lg bg-[#174b35] px-3.5 text-sm font-semibold text-white hover:bg-emerald-900">
+                    Compare profitability
+                </button>
             </div>
         </section>
     );
@@ -90,6 +96,7 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
         return initial;
     });
     const [result, setResult] = useState(null);
+    const [profitabilityOpen, setProfitabilityOpen] = useState(false);
     const [sowingDistrict, setSowingDistrict] = useState(null);
     const [predictionError, setPredictionError] = useState('');
     const [predicting, setPredicting] = useState(false);
@@ -114,6 +121,14 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
         setForm((previous) => ({ ...previous, ...values }));
         setPredictionError('');
         setResult(null);
+    };
+
+    const openProfitability = () => {
+        setProfitabilityOpen(true);
+        const panel = document.getElementById('crop-profitability');
+        if (!panel) return;
+        panel.focus({ preventScroll: true });
+        panel.scrollIntoView({ block: 'start' });
     };
 
     const fetchTemperature = async (event) => {
@@ -165,20 +180,22 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
         const controller = new AbortController();
         predictionRequest.current = controller;
         setResult(null);
+        setProfitabilityOpen(false);
         setPredictionError('');
         setPredicting(true);
         try {
+            const inputs = Object.fromEntries(numericFields);
             const response = await fetch(`${API_URL}/predict`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ Crop_Type: form.Crop_Type, ...Object.fromEntries(numericFields) }),
+                body: JSON.stringify({ Crop_Type: form.Crop_Type, ...inputs }),
                 signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
             });
             const data = await response.json().catch(() => null);
             if (!response.ok || !data?.recommended_crop) {
                 throw new Error(data?.error || 'Crop recommendations are temporarily unavailable.');
             }
-            setResult(data);
+            setResult({ ...data, fieldAreaHectares: inputs.Area_in_hectares });
             onRecommendation?.(data);
         } catch (requestError) {
             if (!controller.signal.aborted) {
@@ -277,8 +294,16 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
                     </form>
                 </section>
 
-                {result?.recommended_crop && <CropResult result={result} t={t} />}
+                {result?.recommended_crop && (
+                    <CropResult result={result} t={t} profitabilityOpen={profitabilityOpen} onOpenProfitability={openProfitability} />
+                )}
             </div>
+            {profitabilityOpen && suggestedCrops.length > 0 && (
+                <Suspense fallback={<p id="crop-profitability" role="status">Loading profitability comparison…</p>}>
+                    <CropProfitability crops={suggestedCrops} fieldAreaHectares={result.fieldAreaHectares} city={weatherCity}
+                        initialLocation={plannerLocation} plannerLocation={sowingDistrict} />
+                </Suspense>
+            )}
             {suggestedCrops.length > 0 && (
                 <Suspense fallback={<p id="sowing-planner" role="status">{t.loading || 'Loading the sowing planner…'}</p>}>
                     <SowingPlanner city={weatherCity} crops={suggestedCrops} initialLocation={plannerLocation} onDistrictSelected={setSowingDistrict} />
