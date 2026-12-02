@@ -3,6 +3,7 @@ import Hero from './components/Hero';
 import LoginPage from './components/LoginPage';
 import { API_URL, WEATHER_API_KEY } from './config';
 import translations from './translations';
+import { cropHealthValue } from './cropHealthCrops';
 
 const Chatbot = lazy(() => import('./components/Chatbot'));
 const DashboardPage = lazy(() => import('./components/DashboardPage'));
@@ -113,7 +114,7 @@ function FarmWorkspace({ user, language, setLanguage, onLogout, t }) {
     }
 
     function openCropHealth(crop) {
-        setCropHealthCrop(crop.trim().toLowerCase());
+        setCropHealthCrop(cropHealthValue(crop));
         setPage('crop-health');
     }
 

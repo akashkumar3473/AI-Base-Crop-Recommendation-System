@@ -8,7 +8,64 @@ const maizeGuide = {
     url: 'https://apps.extension.umn.edu/garden/diagnose/plant/vegetable/corn/leavesspotsstreaks.html',
 };
 
+const vegetableEarlyBlight = {
+    title: 'Possible early blight',
+    clue: 'Check older leaves for brown spots with concentric rings, sometimes surrounded by yellowing.',
+    next: [
+        'Look at the lowest leaves first and compare several plants.',
+        'Take close-up and whole-plant photos. Seek local confirmation if new spots keep appearing.',
+    ],
+    source: {
+        title: 'University of Minnesota Extension early blight guide',
+        url: 'https://extension.umn.edu/agriculture/specialty-crops/vegetable-farming/disease-management/early-blight-in-tomato-and-potato',
+    },
+};
+
+const vegetableLateBlight = {
+    title: 'Possible late blight',
+    clue: 'Look for irregular dark leaf patches. In damp conditions, check the underside near the edges of the patches for pale growth.',
+    next: [
+        'Check leaves and stems on nearby plants and photograph the advancing edges of the damage.',
+        'If patches are spreading quickly, contact your local Krishi Vigyan Kendra (KVK) promptly for confirmation.',
+    ],
+    source: {
+        title: 'University of Minnesota Extension late blight guide',
+        url: 'https://extension.umn.edu/agriculture/specialty-crops/vegetable-farming/disease-management/late-blight',
+    },
+};
+
+const vegetableBacterialSpot = {
+    title: 'Possible bacterial spot',
+    clue: 'Check both sides of the leaf for small dark spots. Older spots may have pale or yellow margins.',
+    next: [
+        'Look at several leaves and take a close-up that shows the shape and edges of the spots.',
+        'Photograph any similar marks on stems or fruit and show them to your local Krishi Vigyan Kendra (KVK) if symptoms spread.',
+    ],
+    source: {
+        title: 'University of Minnesota Extension tomato and pepper bacterial spot guide',
+        url: 'https://extension.umn.edu/agriculture/specialty-crops/vegetable-farming/disease-management/bacterial-spot-of-tomato-and-pepper',
+    },
+};
+
 export const cropHealthGuidance = {
+    vegetableEarlyBlight,
+    vegetableLateBlight,
+    vegetableBacterialSpot,
+    potatoEarlyBlight: vegetableEarlyBlight,
+    potatoLateBlight: vegetableLateBlight,
+    pepperBacterialSpot: vegetableBacterialSpot,
+    tomatoSeptoria: {
+        title: 'Possible Septoria leaf spot',
+        clue: 'Look on older tomato leaves for small round spots with pale centres and darker edges.',
+        next: [
+            'Photograph the spots with the camera focused on their centres.',
+            'Check whether similar spots are moving up the plant. Seek local confirmation if damage is spreading.',
+        ],
+        source: {
+            title: 'University of Minnesota Extension tomato leaf spot guide',
+            url: 'https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/yard-and-garden-problems/tomato-leaf-spot-diseases',
+        },
+    },
     riceBlight: {
         title: 'Possible bacterial leaf blight',
         clue: 'Look for yellowing or straw-coloured patches spreading from the leaf tip or edges.',
