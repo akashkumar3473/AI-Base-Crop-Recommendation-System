@@ -55,6 +55,14 @@ Choose **Compare profitability** after a crop recommendation. Compare up to thre
 
 The calculator shows estimated profit per acre and for the whole field, return on investment, and the selling price needed to break even. Adjust the yield and price drops to see how lower sales could affect profit while costs stay fixed. Profitability estimates use the yields you enter.
 
+### Crop health check
+
+Open **Crop health**, choose rice or maize, and take or select a close-up photo of one affected leaf. The photo stays on your device. The browser downloads and verifies a pinned model the first time it checks each crop. When the image is unsuitable or the model is unsure, the app asks for a clearer photo or further checks.
+
+The rice model screens for bacterial leaf blight, leaf blast, brown spot and signs of rice hispa damage. The maize model screens for common rust and northern leaf blight. The maize pest checklist uses the signs you report. The visible damage rating is your estimate for the photographed leaf. The results link to practical scouting guidance and help you decide which photos to show your local Krishi Vigyan Kendra. [ICAR crop advisories](https://icar.gov.in/en/icar-kharif-agro-advisories-farmers-2025-0) · [University of Minnesota Extension maize guide](https://apps.extension.umn.edu/garden/diagnose/plant/vegetable/corn/leavesspotsstreaks.html)
+
+The rice model is from Santhosh A’s KhetLens project and was trained using rice images by Hasan et al. under CC BY 4.0. The maize model is Gopina’s MobileNetV3 classifier, trained on PlantVillage and other datasets. BhoomiSense uses these models for preliminary screening. Their accuracy on BhoomiSense users’ fields has yet to be established. [KhetLens model card and credits](https://github.com/san342147/khetlens/blob/5b8a64be7fbcfcef5a85159bfa90bf63cefbb2af/models/card.md) · [Hasan et al. rice dataset](https://doi.org/10.17632/hx6f852hw4.2) · [Maize model card](https://huggingface.co/Gopina/maize-disease-classifier)
+
 ---
 
 ### 🤖 2. AI Farming Chatbot

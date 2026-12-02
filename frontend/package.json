@@ -19,6 +19,7 @@
     "axios": "^1.16.1",
     "framer-motion": "^12.40.0",
     "motion-dom": "^12.40.0",
+    "onnxruntime-web": "1.31.1",
     "pdfjs-dist": "6.5.438",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",

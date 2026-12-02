@@ -1,4 +1,4 @@
-import { FiBell, FiCloud, FiGrid, FiLogOut, FiUser } from 'react-icons/fi';
+import { FiBell, FiCamera, FiCloud, FiGrid, FiLogOut, FiUser } from 'react-icons/fi';
 import { LuSprout } from 'react-icons/lu';
 import Brand from './Brand';
 
@@ -6,6 +6,7 @@ export default function Hero({ setPage, currentPage, onLogout, userName, languag
     const navLinks = [
         { label: t.dashboard, page: 'dashboard', Icon: FiGrid },
         { label: t.cropRecommendation, page: 'recommendation', Icon: LuSprout },
+        { label: t.cropHealth || 'Crop health', page: 'crop-health', Icon: FiCamera },
         { label: t.weather, page: 'weather', Icon: FiCloud },
         { label: t.notifications, page: 'notifications', Icon: FiBell },
     ];

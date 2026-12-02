@@ -8,6 +8,7 @@ const Chatbot = lazy(() => import('./components/Chatbot'));
 const DashboardPage = lazy(() => import('./components/DashboardPage'));
 const NotificationPage = lazy(() => import('./components/NotificationPage'));
 const CropRecommendation = lazy(() => import('./components/CropRecommendation'));
+const CropHealthCheck = lazy(() => import('./components/CropHealthCheck'));
 const WeatherForecast = lazy(() => import('./components/WeatherForecast'));
 
 function readStoredToken() {
@@ -32,6 +33,7 @@ function FarmWorkspace({ user, language, setLanguage, onLogout, t }) {
     const [notifications, setNotifications] = useState([]);
     const [weather, setWeather] = useState(null);
     const [latestPrediction, setLatestPrediction] = useState(null);
+    const [cropHealthCrop, setCropHealthCrop] = useState('');
     const city = user.city?.trim() || '';
 
     useEffect(() => {
@@ -106,7 +108,13 @@ function FarmWorkspace({ user, language, setLanguage, onLogout, t }) {
     function navigate(nextPage) {
         if (nextPage === page) return;
         setSensorPrefill(null);
+        if (nextPage === 'crop-health') setCropHealthCrop('');
         setPage(nextPage);
+    }
+
+    function openCropHealth(crop) {
+        setCropHealthCrop(crop.trim().toLowerCase());
+        setPage('crop-health');
     }
 
     function openSensorRecommendation() {
@@ -128,7 +136,8 @@ function FarmWorkspace({ user, language, setLanguage, onLogout, t }) {
         notifications: <NotificationPage notifications={notifications} t={t}
             onMarkAsRead={markNotificationsAsRead} onMarkAllAsRead={() => markNotificationsAsRead()} />,
         recommendation: <CropRecommendation setPage={navigate} sensorPrefill={sensorPrefill}
-            city={city} weather={weather} t={t} onRecommendation={setLatestPrediction} />,
+            city={city} weather={weather} t={t} onRecommendation={setLatestPrediction} onCropHealth={openCropHealth} />,
+        'crop-health': <CropHealthCheck initialCrop={cropHealthCrop} />,
         weather: <WeatherForecast city={city} />,
     };
 

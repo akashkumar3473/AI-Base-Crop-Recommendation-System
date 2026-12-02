@@ -26,7 +26,7 @@ const fields = [
 
 const fieldClass = 'mt-1 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-slate-900 focus:border-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-800/20';
 
-function CropResult({ result, t, profitabilityOpen, onOpenProfitability }) {
+function CropResult({ result, t, profitabilityOpen, onOpenProfitability, onCropHealth }) {
     const { recommended_crop: crop, confidence, top_predictions: suggestions = [],
         predictions: yieldPredictions = [], fertilizer_recommendation: fertilizers = [] } = result;
     const image = cropImages[crop.toLowerCase()];
@@ -80,12 +80,18 @@ function CropResult({ result, t, profitabilityOpen, onOpenProfitability }) {
                     className="inline-flex min-h-10 items-center rounded-lg bg-[#174b35] px-3.5 text-sm font-semibold text-white hover:bg-emerald-900">
                     Compare profitability
                 </button>
+                {onCropHealth && (
+                    <button type="button" onClick={() => onCropHealth(crop)}
+                        className="inline-flex min-h-10 items-center rounded-lg border border-emerald-800 px-3.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50">
+                        Check crop health
+                    </button>
+                )}
             </div>
         </section>
     );
 }
 
-function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendation, t = {} }) {
+function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendation, onCropHealth, t = {} }) {
     const [form, setForm] = useState(() => {
         const initial = { Crop_Type: sensorPrefill?.season || 'kharif', Area_in_hectares: 1 };
         for (const { key, sensor } of fields) {
@@ -295,7 +301,8 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
                 </section>
 
                 {result?.recommended_crop && (
-                    <CropResult result={result} t={t} profitabilityOpen={profitabilityOpen} onOpenProfitability={openProfitability} />
+                    <CropResult result={result} t={t} profitabilityOpen={profitabilityOpen}
+                        onOpenProfitability={openProfitability} onCropHealth={onCropHealth} />
                 )}
             </div>
             {profitabilityOpen && suggestedCrops.length > 0 && (
