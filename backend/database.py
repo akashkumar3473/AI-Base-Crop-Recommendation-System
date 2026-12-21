@@ -1,13 +1,13 @@
 """Durable accounts and the existing shared ESP32 sensor feed."""
 
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import (
     BigInteger, Column, DateTime, Float, Integer, MetaData, String, Table,
-    URL, create_engine, func, make_url, select,
+    URL, create_engine, func, make_url, or_, select,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -92,25 +92,43 @@ class Database:
         with self.engine.connect() as connection:
             return connection.execute(statement).mappings().one_or_none()
 
+    def password_for(self, user_id):
+        with self.engine.connect() as connection:
+            return connection.scalar(select(users.c.password_hash).where(users.c.id == user_id))
+
     def profile(self, user_id):
         statement = select(users.c.email, users.c.name, users.c.city).where(users.c.id == user_id)
         with self.engine.connect() as connection:
             row = connection.execute(statement).mappings().one_or_none()
             return dict(row) if row else None
 
-    def registrations(self, page, include_phones):
-        """Read only the fields needed by the owner's desktop viewer."""
+    def registrations(self, page, include_phones, *, search="", dashboard=False):
+        """Both read-only views use an explicit field list. Pages start at zero here."""
+        size = 20 if dashboard else 50
         columns = [users.c.id, users.c.name, users.c.email, users.c.city, users.c.created_at]
         if include_phones:
             columns.append(users.c.phone)
-        statement = (
-            select(*columns)
-            .order_by(users.c.created_at.desc(), users.c.id.desc())
-            .limit(50).offset(page * 50)
-        )
+        summary = [func.count().label("total")]
+        if dashboard:
+            since = datetime.now(timezone.utc) - timedelta(days=7)
+            summary.extend([
+                func.count().filter(users.c.created_at >= since).label("recent"),
+                func.count(func.distinct(func.lower(users.c.city))).label("cities"),
+            ])
+        statement = select(*columns)
+        if search:
+            condition = or_(*(col.icontains(search, autoescape=True) for col in (
+                users.c.name, users.c.email, users.c.city, users.c.phone,
+            )))
+            statement = statement.where(condition)
+            summary.append(func.count().filter(condition).label("matched"))
+        statement = statement.order_by(users.c.created_at.desc(), users.c.id.desc())
         with self.engine.connect() as connection:
-            total = connection.scalar(select(func.count()).select_from(users))
-            rows = connection.execute(statement).mappings().all()
+            stats = dict(connection.execute(select(*summary).select_from(users)).mappings().one())
+            rows = connection.execute(statement.limit(size).offset(page * size)).mappings().all()
+        if dashboard:
+            stats.setdefault("matched", stats["total"])
+            stats["page_size"] = size
         records = []
         for row in rows:
             created = row["created_at"]
@@ -120,7 +138,7 @@ class Database:
                 **row, "phone": row.get("phone"),
                 "created_at": created.astimezone(timezone.utc).isoformat(),
             })
-        return {"total": total, "users": records}
+        return {**stats, "users": records}
 
     def record_sensors(self, updates):
         with self._locked_transaction() as connection:

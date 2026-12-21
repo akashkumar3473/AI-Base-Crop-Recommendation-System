@@ -1,18 +1,19 @@
-import { FiBell, FiCamera, FiCloud, FiGrid, FiLogOut, FiUser } from 'react-icons/fi';
+import { FiBell, FiCamera, FiCloud, FiGrid, FiLogOut, FiShield, FiUser } from 'react-icons/fi';
 import { LuSprout } from 'react-icons/lu';
 import Brand from './Brand';
 
-export default function Hero({ setPage, currentPage, onLogout, userName, language, setLanguage, weather, t }) {
+export default function Hero({ setPage, currentPage, onLogout, userName, isAdmin, language, setLanguage, weather, t }) {
     const navLinks = [
         { label: t.dashboard, page: 'dashboard', Icon: FiGrid },
         { label: t.cropRecommendation, page: 'recommendation', Icon: LuSprout },
         { label: t.cropHealth || 'Crop health', page: 'crop-health', Icon: FiCamera },
         { label: t.weather, page: 'weather', Icon: FiCloud },
         { label: t.notifications, page: 'notifications', Icon: FiBell },
+        ...(isAdmin ? [{ label: language === 'hi' ? 'एडमिन' : 'Admin', page: 'admin', Icon: FiShield }] : []),
     ];
     return (
         <>
-            <header className="site-header">
+            <header className={isAdmin ? 'site-header owner-header' : 'site-header'}>
                 <div className="header-inner">
                     <button className="brand-button" type="button" onClick={() => setPage('dashboard')}>
                         <Brand />
@@ -24,7 +25,12 @@ export default function Hero({ setPage, currentPage, onLogout, userName, languag
                                 <button type="button" key={page} onClick={() => setPage(page)}
                                     aria-current={currentPage === page ? 'page' : undefined}>
                                     <NavIcon aria-hidden="true" />
-                                    {label}
+                                    {isAdmin && page === 'recommendation' && language !== 'hi' ? (
+                                        <>
+                                            <span className="owner-long-label">{label}</span>
+                                            <span className="owner-short-label">Find crops</span>
+                                        </>
+                                    ) : label}
                                 </button>
                             );
                         })}

@@ -452,6 +452,14 @@ The Vercel frontend uses `VITE_API_URL` to reach Flask. Keep all database connec
 
 The read-only `GET /api/owner/registrations` route is disabled without a public key. Each request needs a short-lived viewer signature covering the page and phone visibility. Website login tokens have no access. Responses omit password hashes and hide phone numbers unless requested.
 
+### Admin dashboard
+
+Sign in on the website with the designated owner account and select **Admin**. The read-only dashboard lists registrations in groups of 20, newest first. Search by name, city, email or phone, or select a row for the account ID and registration time. **Show phone numbers** requests those fields from the server. **Lock dashboard** clears the directory from the current tab.
+
+To designate the owner, verify the account in the paired viewer and set `BHOOMI_ADMIN_USER_ID` on the backend to its exact account ID. Redeploy after changing this setting. Leave it unset to disable web admin access. Each database has separate account IDs. Neither the email address nor signup order determines who has access.
+
+An owner password sign-in or a successful `POST /api/admin/unlock` gives the tab a separate 15-minute token, held in memory. After a reload or timeout, enter the owner password again. The server checks the signed token, its audience, the configured owner ID and the current account on every directory request. Lock and sign-out discard the tab's token. To revoke all web admin access before outstanding tokens expire, clear the setting and redeploy. The paired desktop viewer is managed separately.
+
 ### Start Vite
 
 In a second terminal from the repository root, run the following commands.

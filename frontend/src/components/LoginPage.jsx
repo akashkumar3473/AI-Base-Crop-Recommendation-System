@@ -43,7 +43,7 @@ export default function LoginPage({ onLogin, t, language, setLanguage }) {
                 return;
             }
 
-            onLogin(data.user, data.token);
+            onLogin(data);
         } catch {
             setError(t.authUnavailable);
         } finally {

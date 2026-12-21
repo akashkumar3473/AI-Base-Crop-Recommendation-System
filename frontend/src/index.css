@@ -345,6 +345,13 @@ input:focus-visible {
     text-align: center;
 }
 
+.owner-short-label { display: none; }
+
+@media (max-width: 1140px) {
+    .owner-header .header-inner { flex-wrap: wrap; padding-block: .7rem .55rem; }
+    .owner-header .site-nav { order: 1; width: 100%; flex-wrap: wrap; }
+}
+
 @media (max-width: 980px) {
     .header-inner {
         flex-wrap: wrap;
@@ -359,6 +366,23 @@ input:focus-visible {
 }
 
 @media (max-width: 660px) {
+    .owner-header .site-nav {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: .2rem;
+    }
+
+    .owner-header .site-nav button {
+        padding-inline: .15rem;
+        justify-content: center;
+        gap: .32rem;
+        line-height: 1.2;
+        min-height: 2.7rem;
+    }
+
+    .owner-short-label { display: inline; }
+    .owner-long-label { display: none; }
+
     .auth-layout {
         display: flex;
         flex-direction: column;

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import Hero from './components/Hero';
 import LoginPage from './components/LoginPage';
 import { API_URL, WEATHER_API_KEY } from './config';
@@ -11,6 +11,7 @@ const NotificationPage = lazy(() => import('./components/NotificationPage'));
 const CropRecommendation = lazy(() => import('./components/CropRecommendation'));
 const CropHealthCheck = lazy(() => import('./components/CropHealthCheck'));
 const WeatherForecast = lazy(() => import('./components/WeatherForecast'));
+const AdminDashboard = lazy(() => import('./components/AdminDashboard'));
 
 function readStoredToken() {
     try {
@@ -25,7 +26,7 @@ function clearStoredSession() {
     localStorage.removeItem('user');
 }
 
-function FarmWorkspace({ user, language, setLanguage, onLogout, t }) {
+function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage, onLogout, t }) {
     const [page, setPage] = useState('dashboard');
     const [sensorData, setSensorData] = useState(null);
     const [sensorHistory, setSensorHistory] = useState([]);
@@ -132,6 +133,8 @@ function FarmWorkspace({ user, language, setLanguage, onLogout, t }) {
     }
 
     const pages = {
+        admin: user.is_admin && <AdminDashboard authToken={authToken} admin={admin}
+            setAdmin={setAdmin} user={user} language={language} onLogout={onLogout} />,
         dashboard: <DashboardPage sensorData={sensorData} tankLevel={null} sensorHistory={sensorHistory}
             sensorStatus={sensorStatus} handleAnalyze={openSensorRecommendation} setPage={navigate} t={t} />,
         notifications: <NotificationPage notifications={notifications} t={t}
@@ -144,16 +147,18 @@ function FarmWorkspace({ user, language, setLanguage, onLogout, t }) {
 
     return (
         <div className="farm-app">
-            <Hero setPage={navigate} currentPage={page} onLogout={onLogout} userName={user.name}
+            <Hero setPage={navigate} currentPage={page} onLogout={onLogout} userName={user.name} isAdmin={user.is_admin}
                 language={language} setLanguage={setLanguage} weather={weather} t={t} />
             <main className="workspace-content">
                 <Suspense fallback={<p className="page-status" role="status">{t.loading}</p>}>
                     {pages[page]}
                 </Suspense>
             </main>
-            <Suspense fallback={null}>
-                <Chatbot prediction={latestPrediction} />
-            </Suspense>
+            {page !== 'admin' && (
+                <Suspense fallback={null}>
+                    <Chatbot prediction={latestPrediction} />
+                </Suspense>
+            )}
         </div>
     );
 }
@@ -161,7 +166,8 @@ function FarmWorkspace({ user, language, setLanguage, onLogout, t }) {
 export default function App() {
     const [storedToken] = useState(readStoredToken);
     const [isRestoring, setIsRestoring] = useState(Boolean(storedToken));
-    const [user, setUser] = useState(null);
+    const [session, setSession] = useState(null);
+    const [admin, setAdmin] = useState(null);
     const [language, setLanguage] = useState('en');
     const t = translations[language];
 
@@ -187,7 +193,9 @@ export default function App() {
                     return;
                 }
                 const data = await response.json();
-                if (!controller.signal.aborted && data.valid && data.user) setUser(data.user);
+                if (!controller.signal.aborted && data.valid && data.user) {
+                    setSession({ user: data.user, token: storedToken });
+                }
             } catch {
                 // A temporary verification failure leaves the user at sign-in.
             } finally {
@@ -199,13 +207,38 @@ export default function App() {
         return () => controller.abort();
     }, [storedToken]);
 
-    function handleLogin(newUser, token) {
+    // Admin access lives in this tab only. Never put it in browser storage.
+    useEffect(() => {
+        if (!admin) return;
+        const lock = () => setAdmin(null);
+        const checkExpiry = () => {
+            if (Date.now() >= admin.expiresAt) lock();
+        };
+        const timer = window.setTimeout(lock, Math.max(0, admin.expiresAt - Date.now()));
+        document.addEventListener('visibilitychange', checkExpiry);
+        window.addEventListener('pagehide', lock);
+        return () => {
+            window.clearTimeout(timer);
+            document.removeEventListener('visibilitychange', checkExpiry);
+            window.removeEventListener('pagehide', lock);
+        };
+    }, [admin]);
+
+    const handleAdmin = useCallback((data) => {
+        setAdmin(data?.admin_token && Number.isFinite(data.admin_expires_at)
+            ? { token: data.admin_token, expiresAt: data.admin_expires_at * 1000 }
+            : null);
+    }, []);
+
+    function handleLogin(data) {
+        const { user, token } = data;
         try {
             localStorage.setItem('authToken', token);
         } catch {
             // Sign-in still works when the browser blocks persistent storage.
         }
-        setUser(newUser);
+        setSession({ user, token });
+        handleAdmin(data);
     }
 
     function handleLogout() {
@@ -214,10 +247,23 @@ export default function App() {
         } catch {
             // Storage may be disabled by the browser.
         }
-        setUser(null);
+        setAdmin(null);
+        setSession(null);
     }
 
+    useEffect(() => {
+        function onStorage(event) {
+            if (event.key === null || (event.key === 'authToken' && event.newValue !== session?.token)) {
+                setAdmin(null);
+                setSession(null);
+            }
+        }
+        window.addEventListener('storage', onStorage);
+        return () => window.removeEventListener('storage', onStorage);
+    }, [session]);
+
     if (isRestoring) return <main className="page-status" role="status">{t.loading}</main>;
-    if (!user) return <LoginPage onLogin={handleLogin} t={t} language={language} setLanguage={setLanguage} />;
-    return <FarmWorkspace user={user} language={language} setLanguage={setLanguage} onLogout={handleLogout} t={t} />;
+    if (!session) return <LoginPage onLogin={handleLogin} t={t} language={language} setLanguage={setLanguage} />;
+    return <FarmWorkspace user={session.user} authToken={session.token} admin={admin} setAdmin={handleAdmin}
+        language={language} setLanguage={setLanguage} onLogout={handleLogout} t={t} />;
 }

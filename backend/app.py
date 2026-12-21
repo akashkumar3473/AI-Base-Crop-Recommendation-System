@@ -129,7 +129,16 @@ if os.getenv("RENDER") == "true":
 db = Database(database_url)
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY") or _local_signing_key()
 app.config["VIEWER_PUBLIC_KEY"] = os.getenv("BHOOMI_VIEWER_PUBLIC_KEY", "").strip()
+app.config["ADMIN_USER_ID"] = os.getenv("BHOOMI_ADMIN_USER_ID", "").strip()
 prediction_serializer = URLSafeSerializer(app.config["SECRET_KEY"], salt="crop-prediction-chat")
+
+
+@app.after_request
+def private_responses(response):
+    if request.path.startswith(("/api/auth/", "/api/admin/", "/api/owner/")):
+        response.headers["Cache-Control"] = "private, no-store"
+        response.vary.add("Authorization")
+    return response
 
 
 @app.errorhandler(SQLAlchemyError)
@@ -171,6 +180,10 @@ def receive_data():
     db.record_sensors(updates)
 
     return jsonify(message="Data received successfully!"), 200
+
+
+def _is_admin(user_id):
+    return bool(user_id) and user_id == app.config["ADMIN_USER_ID"]
 
 
 def _issue_auth_token(user):
@@ -225,7 +238,11 @@ def login():
         return jsonify(error="Invalid credentials"), 401
 
     profile, token = _issue_auth_token(user)
-    return jsonify(message="Login successful", token=token, user=profile), 200
+    admin = {}
+    if _is_admin(user["id"]):
+        profile["is_admin"] = True
+        admin = _admin_session(user["id"])
+    return jsonify(message="Login successful", token=token, user=profile, **admin), 200
 
 
 @app.route('/api/auth/verify', methods=['POST'])
@@ -250,7 +267,76 @@ def verify_token():
     profile = db.profile(payload["sub"])
     if profile is None:
         return jsonify(error="Invalid token"), 401
+    if _is_admin(payload["sub"]):
+        profile["is_admin"] = True
     return jsonify(valid=True, user=profile), 200
+
+
+ADMIN_AUDIENCE = "bhoomisense-admin"
+
+
+def _admin_session(user_id):
+    # Only called after a successful password check. The normal JWT cannot read the directory.
+    expires = int((datetime.now(timezone.utc) + timedelta(minutes=15)).timestamp())
+    token = jwt.encode(
+        {"sub": user_id, "exp": expires, "aud": ADMIN_AUDIENCE},
+        app.config["SECRET_KEY"], algorithm="HS256",
+    )
+    return {"admin_token": token, "admin_expires_at": expires}
+
+
+def _bearer_subject(*, audience=None):
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token or len(token) > 2048:
+        return None
+    try:
+        claims = jwt.decode(
+            token, app.config["SECRET_KEY"], algorithms=["HS256"], audience=audience,
+            options={"require": ["exp", "sub"], "strict_aud": True},
+        )
+    except jwt.InvalidTokenError:
+        return None
+    return claims["sub"]
+
+
+@app.post("/api/admin/unlock")
+def unlock_admin():
+    user_id = _bearer_subject()
+    if not user_id:
+        return jsonify(error="Sign in again"), 401
+    if not _is_admin(user_id):
+        return jsonify(error="Access denied"), 403
+    data = request.get_json(silent=True)
+    password = data.get("password") if isinstance(data, dict) else None
+    if not isinstance(password, str) or not password:
+        return jsonify(error="Password required"), 400
+    stored = db.password_for(user_id)
+    if not stored or not check_password_hash(stored, password):
+        return jsonify(error="Invalid credentials"), 401
+    return jsonify(_admin_session(user_id))
+
+
+@app.post("/api/admin/users")
+def admin_users():
+    # Check the current server setting and account, even for an unexpired token.
+    user_id = _bearer_subject(audience=ADMIN_AUDIENCE)
+    if not user_id:
+        return jsonify(error="Unlock the dashboard"), 401
+    if not _is_admin(user_id) or db.profile(user_id) is None:
+        return jsonify(error="Access denied"), 403
+    # Keep names, emails and phone numbers out of URL and access logs.
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Expected a JSON object"), 400
+    page = data.get("page", 1)
+    search = data.get("search", "")
+    phones = data.get("phones", False)
+    if (type(page) is not int or not 1 <= page <= 10_000_000
+            or not isinstance(search, str) or len(search) > 320 or "\x00" in search
+            or type(phones) is not bool):
+        return jsonify(error="Invalid directory filters"), 400
+    result = db.registrations(page - 1, phones, search=search.strip(), dashboard=True)
+    return jsonify(result)
 
 
 @app.get("/api/owner/registrations")
@@ -282,10 +368,7 @@ def owner_registrations():
     except (jwt.PyJWTError, ValueError, TypeError, OverflowError):
         return jsonify(error="Invalid viewer authorization"), 401
 
-    response = jsonify(db.registrations(page, phones))
-    response.headers["Cache-Control"] = "private, no-store"
-    response.headers["Vary"] = "Authorization"
-    return response
+    return jsonify(db.registrations(page, phones))
 
 
 # ============================================================
