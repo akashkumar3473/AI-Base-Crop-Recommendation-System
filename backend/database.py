@@ -6,8 +6,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import (
-    BigInteger, Column, DateTime, Float, Integer, MetaData, String, Table,
-    URL, create_engine, func, make_url, or_, select,
+    BigInteger, Boolean, Column, DateTime, Float, Integer, MetaData, String, Table,
+    URL, create_engine, false, func, inspect, make_url, or_, select,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -26,6 +26,8 @@ users = Table(
     Column("city", String(200), nullable=False),
     Column("phone", String(50), nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("blocked", Boolean, nullable=False, server_default=false()),
+    Column("account_version", Integer, nullable=False, server_default="0"),
 )
 
 readings = Table(
@@ -60,6 +62,16 @@ class Database:
         # Serialize concurrent workers checking/creating an empty schema.
         with self._locked_transaction() as connection:
             metadata.create_all(connection)
+            # create_all leaves existing tables untouched. Keep existing logins at version 0.
+            columns = {c["name"] for c in inspect(connection).get_columns(users.name)}
+            if "blocked" not in columns:
+                connection.exec_driver_sql(
+                    "ALTER TABLE bhoomi_users ADD COLUMN blocked BOOLEAN NOT NULL DEFAULT FALSE"
+                )
+            if "account_version" not in columns:
+                connection.exec_driver_sql(
+                    "ALTER TABLE bhoomi_users ADD COLUMN account_version INTEGER NOT NULL DEFAULT 0"
+                )
 
     @contextmanager
     def _locked_transaction(self):
@@ -88,19 +100,44 @@ class Database:
     def login_record(self, email):
         statement = select(
             users.c.id, users.c.email, users.c.name, users.c.city, users.c.password_hash,
+            users.c.blocked, users.c.account_version,
         ).where(users.c.email == email)
         with self.engine.connect() as connection:
             return connection.execute(statement).mappings().one_or_none()
 
     def password_for(self, user_id):
         with self.engine.connect() as connection:
-            return connection.scalar(select(users.c.password_hash).where(users.c.id == user_id))
+            return connection.scalar(select(users.c.password_hash).where(
+                users.c.id == user_id, users.c.blocked.is_(False),
+            ))
 
-    def profile(self, user_id):
-        statement = select(users.c.email, users.c.name, users.c.city).where(users.c.id == user_id)
+    def profile(self, user_id, version):
+        statement = select(users.c.email, users.c.name, users.c.city).where(
+            users.c.id == user_id, users.c.blocked.is_(False), users.c.account_version == version,
+        )
         with self.engine.connect() as connection:
             row = connection.execute(statement).mappings().one_or_none()
             return dict(row) if row else None
+
+    def manage_user(self, owner_id, target_id, action, version):
+        """Apply one change only if the account still matches the owner's view."""
+        if action == "delete":
+            command = users.delete()
+        elif action in ("block", "unblock"):
+            block = action == "block"
+            command = users.update().where(users.c.blocked.is_(not block)).values(
+                blocked=block, account_version=users.c.account_version + 1,
+            )
+        else:
+            raise ValueError("Unknown account action")
+        command = command.where(
+            users.c.id == target_id, users.c.id != owner_id, users.c.account_version == version,
+        ).returning(users.c.id)
+        with self.engine.begin() as connection:
+            if connection.scalar(command) is not None:
+                return "ok"
+            found = connection.scalar(select(users.c.id).where(users.c.id == target_id))
+            return "conflict" if found else "missing"
 
     def registrations(self, page, include_phones, *, search="", dashboard=False):
         """Both read-only views use an explicit field list. Pages start at zero here."""
@@ -110,6 +147,7 @@ class Database:
             columns.append(users.c.phone)
         summary = [func.count().label("total")]
         if dashboard:
+            columns.extend([users.c.blocked, users.c.account_version.label("version")])
             since = datetime.now(timezone.utc) - timedelta(days=7)
             summary.extend([
                 func.count().filter(users.c.created_at >= since).label("recent"),

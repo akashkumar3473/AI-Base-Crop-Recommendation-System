@@ -1,8 +1,10 @@
 import math
 import os
+import re
 import secrets
 import subprocess
 from datetime import datetime, timedelta, timezone
+from functools import wraps
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -189,7 +191,8 @@ def _is_admin(user_id):
 def _issue_auth_token(user):
     profile = {key: user[key] for key in ("name", "city", "email")}
     token = jwt.encode(
-        {"sub": user["id"], "exp": datetime.now(timezone.utc) + timedelta(days=1)},
+        {"sub": user["id"], "ver": user.get("account_version", 0),
+         "exp": datetime.now(timezone.utc) + timedelta(days=1)},
         app.config["SECRET_KEY"],
         algorithm="HS256",
     )
@@ -236,12 +239,14 @@ def login():
     user = db.login_record(email) if len(email) <= 320 and "\x00" not in email else None
     if not user or not check_password_hash(user["password_hash"], data["password"]):
         return jsonify(error="Invalid credentials"), 401
+    if user["blocked"]:
+        return jsonify(code="blocked", error="This account is blocked. Contact the site owner."), 403
 
     profile, token = _issue_auth_token(user)
     admin = {}
     if _is_admin(user["id"]):
         profile["is_admin"] = True
-        admin = _admin_session(user["id"])
+        admin = _admin_session(user["id"], user["account_version"])
     return jsonify(message="Login successful", token=token, user=profile, **admin), 200
 
 
@@ -264,7 +269,8 @@ def verify_token():
     except jwt.InvalidTokenError:
         return jsonify(error="Invalid token"), 401
 
-    profile = db.profile(payload["sub"])
+    # Tokens issued before account management was introduced belong to version zero.
+    profile = db.profile(payload["sub"], payload.get("ver", 0))
     if profile is None:
         return jsonify(error="Invalid token"), 401
     if _is_admin(payload["sub"]):
@@ -275,17 +281,17 @@ def verify_token():
 ADMIN_AUDIENCE = "bhoomisense-admin"
 
 
-def _admin_session(user_id):
+def _admin_session(user_id, version):
     # Only called after a successful password check. The normal JWT cannot read the directory.
     expires = int((datetime.now(timezone.utc) + timedelta(minutes=15)).timestamp())
     token = jwt.encode(
-        {"sub": user_id, "exp": expires, "aud": ADMIN_AUDIENCE},
+        {"sub": user_id, "ver": version, "exp": expires, "aud": ADMIN_AUDIENCE},
         app.config["SECRET_KEY"], algorithm="HS256",
     )
     return {"admin_token": token, "admin_expires_at": expires}
 
 
-def _bearer_subject(*, audience=None):
+def _bearer_claims(*, audience=None):
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not token or len(token) > 2048:
         return None
@@ -296,15 +302,16 @@ def _bearer_subject(*, audience=None):
         )
     except jwt.InvalidTokenError:
         return None
-    return claims["sub"]
+    return claims
 
 
 @app.post("/api/admin/unlock")
 def unlock_admin():
-    user_id = _bearer_subject()
-    if not user_id:
+    claims = _bearer_claims()
+    if not claims:
         return jsonify(error="Sign in again"), 401
-    if not _is_admin(user_id):
+    user_id, version = claims["sub"], claims.get("ver", 0)
+    if not _is_admin(user_id) or db.profile(user_id, version) is None:
         return jsonify(error="Access denied"), 403
     data = request.get_json(silent=True)
     password = data.get("password") if isinstance(data, dict) else None
@@ -313,17 +320,25 @@ def unlock_admin():
     stored = db.password_for(user_id)
     if not stored or not check_password_hash(stored, password):
         return jsonify(error="Invalid credentials"), 401
-    return jsonify(_admin_session(user_id))
+    return jsonify(_admin_session(user_id, version))
+
+
+def require_admin(handler):
+    @wraps(handler)
+    def authorized(*args, **kwargs):
+        claims = _bearer_claims(audience=ADMIN_AUDIENCE)
+        if not claims:
+            return jsonify(error="Unlock the dashboard"), 401
+        owner_id = claims["sub"]
+        if not _is_admin(owner_id) or db.profile(owner_id, claims.get("ver", 0)) is None:
+            return jsonify(error="Access denied"), 403
+        return handler(owner_id, *args, **kwargs)
+    return authorized
 
 
 @app.post("/api/admin/users")
-def admin_users():
-    # Check the current server setting and account, even for an unexpired token.
-    user_id = _bearer_subject(audience=ADMIN_AUDIENCE)
-    if not user_id:
-        return jsonify(error="Unlock the dashboard"), 401
-    if not _is_admin(user_id) or db.profile(user_id) is None:
-        return jsonify(error="Access denied"), 403
+@require_admin
+def admin_users(owner_id):
     # Keep names, emails and phone numbers out of URL and access logs.
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
@@ -336,7 +351,37 @@ def admin_users():
             or type(phones) is not bool):
         return jsonify(error="Invalid directory filters"), 400
     result = db.registrations(page - 1, phones, search=search.strip(), dashboard=True)
+    for row in result["users"]:
+        row["is_owner"] = row["id"] == owner_id
     return jsonify(result)
+
+
+@app.post("/api/admin/users/manage")
+@require_admin
+def manage_user(owner_id):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Expected a JSON object"), 400
+    target, action, version = data.get("user_id"), data.get("action"), data.get("version")
+    if (not isinstance(target, str) or not re.fullmatch(r"[0-9a-f]{32}", target)
+            or action not in ("block", "unblock", "delete")
+            or type(version) is not int or not 0 <= version < 2**31 - 1):
+        return jsonify(error="Invalid account action"), 400
+    if target == owner_id:
+        return jsonify(error="The owner account is protected"), 403
+    if action == "delete":
+        password = data.get("password")
+        if not isinstance(password, str) or not password:
+            return jsonify(error="Owner password required"), 400
+        stored = db.password_for(owner_id)
+        if not stored or not check_password_hash(stored, password):
+            return jsonify(code="wrong_password", error="Incorrect owner password"), 403
+    outcome = db.manage_user(owner_id, target, action, version)
+    if outcome == "missing":
+        return jsonify(error="Account no longer exists"), 404
+    if outcome == "conflict":
+        return jsonify(error="Account changed. Refresh and check its status."), 409
+    return jsonify(ok=True)
 
 
 @app.get("/api/owner/registrations")

@@ -54,11 +54,21 @@ class AdminTests(unittest.TestCase):
             self.assertIn("no-store", result.headers["Cache-Control"])
         return result.json
 
-    def admin(self, token, action="users", **data):
+    def admin(self, token, endpoint="users", **data):
         headers = {"Authorization": f"Bearer {token}"} if token else {}
-        if action == "users":
+        if endpoint == "users":
             data = {"page": 1, "search": "", "phones": False, **data}
-        return self.client.post(f"/api/admin/{action}", headers=headers, json=data)
+        return self.client.post(f"/api/admin/{endpoint}", headers=headers, json=data)
+
+    def farmer_row(self, admin_token):
+        result = self.admin(admin_token, search=FARMER["email"])
+        self.assertEqual(result.status_code, 200)
+        row, = result.json["users"]
+        return row
+
+    def manage(self, token, row, action, **extra):
+        return self.admin(token, "users/manage", user_id=row["id"], version=row["version"],
+                          action=action, **extra)
 
     def assert_denied(self, response):
         self.assertIn(response.status_code, (401, 403))
@@ -158,3 +168,85 @@ class AdminTests(unittest.TestCase):
                 result = self.admin(token, **invalid)
                 self.assertEqual(result.status_code, 400)
                 self.assertNotIn("users", result.json)
+
+    def test_management_needs_current_owner_admin_token_and_protects_owner(self):
+        owner = self.login()
+        token = owner["admin_token"]
+        self_row, = self.admin(token).json["users"]
+        farmer = self.client.post("/api/auth/register", json=FARMER).json
+        target = self.farmer_row(token)
+        for action in ("block", "unblock", "delete"):
+            extra = {"password": OWNER["password"]} if action == "delete" else {}
+            with self.subTest(action=action):
+                for invalid in (None, "invalid", farmer["token"], owner["token"]):
+                    self.assert_denied(self.manage(invalid, target, action, **extra))
+                self.assertEqual(self.manage(token, self_row, action, **extra).status_code, 403)
+        self.assertEqual(self.farmer_row(token), target)
+        self.app.config["ADMIN_USER_ID"] = ""
+        self.assert_denied(self.manage(token, target, "block"))
+
+    def test_management_rejects_invalid_inputs_and_unknown_users(self):
+        token = self.login()["admin_token"]
+        self.client.post("/api/auth/register", json=FARMER)
+        target = self.farmer_row(token)
+        data = {"user_id": target["id"], "version": target["version"], "action": "block"}
+        for field in data:
+            incomplete = data.copy()
+            del incomplete[field]
+            self.assertEqual(self.admin(token, "users/manage", **incomplete).status_code, 400)
+        for invalid in ({"user_id": "A" * 32}, {"user_id": "short"}, {"user_id": None},
+                        {"version": -1}, {"version": False}, {"version": "0"},
+                        {"action": "promote"}, {"action": ["block"]}):
+            with self.subTest(invalid=invalid):
+                result = self.admin(token, "users/manage", **{**data, **invalid})
+                self.assertEqual(result.status_code, 400)
+        unknown = dict(target, id="0" * 32)
+        self.assertEqual(self.manage(token, unknown, "block").status_code, 404)
+        self.assertEqual(self.farmer_row(token), target)
+
+    def test_block_and_unblock_revoke_old_sessions_and_reject_stale_changes(self):
+        token = self.login()["admin_token"]
+        original = self.client.post("/api/auth/register", json=FARMER).json["token"]
+        active = self.farmer_row(token)
+        self.assertIs(active["blocked"], False)
+        self.assertEqual(active["version"], 0)
+        self.assertEqual(self.manage(token, active, "unblock").status_code, 409)
+        self.assertEqual(self.manage(token, active, "block").status_code, 200)
+        blocked = self.farmer_row(token)
+        self.assertIs(blocked["blocked"], True)
+        self.assertGreater(blocked["version"], active["version"])
+        self.assertEqual(self.manage(token, blocked, "block").status_code, 409)
+        self.assertEqual(self.manage(token, active, "unblock").status_code, 409)
+        attempt = self.client.post("/api/auth/login", json=FARMER)
+        self.assertEqual(attempt.status_code, 403)
+        self.assertNotIn("token", attempt.json)
+        self.assert_denied(self.client.post("/api/auth/verify", json={"token": original}))
+        self.assertEqual(self.manage(token, blocked, "unblock").status_code, 200)
+        restored = self.farmer_row(token)
+        self.assertIs(restored["blocked"], False)
+        self.assertGreater(restored["version"], blocked["version"])
+        self.assertEqual(self.manage(token, active, "block").status_code, 409)
+        self.assertEqual(self.manage(token, blocked, "delete", password=OWNER["password"]).status_code, 409)
+        self.assert_denied(self.client.post("/api/auth/verify", json={"token": original}))
+        fresh = self.login(FARMER)["token"]
+        self.assertEqual(self.client.post("/api/auth/verify", json={"token": fresh}).status_code, 200)
+
+    def test_delete_requires_owner_password_and_releases_email_only(self):
+        token = self.login()["admin_token"]
+        original = self.client.post("/api/auth/register", json=FARMER).json["token"]
+        target = self.farmer_row(token)
+        self.assertIn(self.manage(token, target, "delete").status_code, (400, 403))
+        wrong = self.manage(token, target, "delete", password=FARMER["password"])
+        self.assertEqual(wrong.status_code, 403)
+        self.assertEqual(wrong.json["code"], "wrong_password")
+        self.assertEqual(self.farmer_row(token), target)
+        deleted = self.manage(token, target, "delete", password=OWNER["password"])
+        self.assertEqual(deleted.status_code, 200)
+        self.assertIn("no-store", deleted.headers["Cache-Control"])
+        self.assertEqual(self.admin(token, search=FARMER["email"]).json["matched"], 0)
+        signup = self.client.post("/api/auth/register", json=FARMER)
+        self.assertEqual(signup.status_code, 201)
+        self.assertNotEqual(self.farmer_row(token)["id"], target["id"])
+        self.assert_denied(self.client.post("/api/auth/verify", json={"token": original}))
+        self.assertEqual(self.manage(token, target, "delete", password=OWNER["password"]).status_code, 404)
+        self.assertEqual(self.client.post("/api/auth/verify", json={"token": signup.json["token"]}).status_code, 200)

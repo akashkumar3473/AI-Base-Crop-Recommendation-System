@@ -454,7 +454,15 @@ The read-only `GET /api/owner/registrations` route is disabled without a public 
 
 ### Admin dashboard
 
-Sign in on the website with the designated owner account and select **Admin**. The read-only dashboard lists registrations in groups of 20, newest first. Search by name, city, email or phone, or select a row for the account ID and registration time. **Show phone numbers** requests those fields from the server. **Lock dashboard** clears the directory from the current tab.
+Sign in on the website with the designated owner account and select **Admin**. The dashboard lists registrations in groups of 20, newest first. Search by name, city, email or phone. Select a row to review the account ID, registration time and status. **Show phone numbers** requests those fields from the server. **Lock dashboard** clears the directory from the current tab.
+
+* **Block user** keeps the registration and prevents sign-in. Existing sessions fail server verification immediately. Open tabs check every minute while visible and when they return to the foreground or reconnect. Public endpoints, including the shared sensor feed, remain public.
+* **Unblock user** allows a fresh sign-in. Previous sessions stay invalid.
+* **Delete user** requires the owner's current password and an explicit confirmation. It permanently removes the registration from the active database, including contact details and the password hash. The email can be registered again with a new account ID. Shared sensor readings are unaffected.
+
+The website cannot block, unblock or delete the configured owner. The server checks the owner ID, admin session and target account version on each change. If another tab has changed the account, review the refreshed list before trying again. The paired desktop viewer remains read-only.
+
+For existing databases the app adds `blocked` and `account_version` on startup if missing. For a restricted PostgreSQL application role, have the database owner apply [the migration](backend/migrations/account_management.sql) before deployment, substituting the actual role name. The application needs permission to delete registrations and to update just these two columns.
 
 To designate the owner, verify the account in the paired viewer and set `BHOOMI_ADMIN_USER_ID` on the backend to its exact account ID. Redeploy after changing this setting. Leave it unset to disable web admin access. Each database has separate account IDs. Neither the email address nor signup order determines who has access.
 

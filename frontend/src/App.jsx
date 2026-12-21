@@ -26,6 +26,15 @@ function clearStoredSession() {
     localStorage.removeItem('user');
 }
 
+function verifySession(token, signal) {
+    return fetch(`${API_URL}/api/auth/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
+    });
+}
+
 function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage, onLogout, t }) {
     const [page, setPage] = useState('dashboard');
     const [sensorData, setSensorData] = useState(null);
@@ -182,14 +191,10 @@ export default function App() {
 
         async function restoreSession() {
             try {
-                const response = await fetch(`${API_URL}/api/auth/verify`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ token: storedToken }),
-                    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(90000)]),
-                });
+                const response = await verifySession(storedToken, controller.signal);
+                if (controller.signal.aborted) return;
                 if (!response.ok) {
-                    if (response.status === 400 || response.status === 401) clearStoredSession();
+                    if ([400, 401, 403].includes(response.status) && readStoredToken() === storedToken) clearStoredSession();
                     return;
                 }
                 const data = await response.json();
@@ -241,15 +246,43 @@ export default function App() {
         handleAdmin(data);
     }
 
-    function handleLogout() {
+    const handleLogout = useCallback(() => {
         try {
-            clearStoredSession();
+            if (readStoredToken() === session?.token) clearStoredSession();
         } catch {
             // Storage may be disabled by the browser.
         }
         setAdmin(null);
         setSession(null);
-    }
+    }, [session]);
+
+    // A block or deletion invalidates the server session even in a long-lived tab.
+    useEffect(() => {
+        if (!session) return;
+        const controller = new AbortController();
+        let checking = false;
+        async function recheck() {
+            if (document.hidden || checking) return;
+            checking = true;
+            try {
+                const response = await verifySession(session.token, controller.signal);
+                if (!controller.signal.aborted && [401, 403].includes(response.status)) handleLogout();
+            } catch {
+                // Retry on the next check if the network is down.
+            } finally {
+                checking = false;
+            }
+        }
+        const interval = window.setInterval(recheck, 60000);
+        document.addEventListener('visibilitychange', recheck);
+        window.addEventListener('online', recheck);
+        return () => {
+            controller.abort();
+            window.clearInterval(interval);
+            document.removeEventListener('visibilitychange', recheck);
+            window.removeEventListener('online', recheck);
+        };
+    }, [session, handleLogout]);
 
     useEffect(() => {
         function onStorage(event) {

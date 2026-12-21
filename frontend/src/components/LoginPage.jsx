@@ -39,7 +39,9 @@ export default function LoginPage({ onLogin, t, language, setLanguage }) {
             });
             const data = await response.json().catch(() => null);
             if (!response.ok || !data?.user || typeof data.token !== 'string' || !data.token) {
-                setError(data?.error || t.authUnavailable);
+                setError(data?.code === 'blocked' && language === 'hi'
+                    ? 'इस खाते को ब्लॉक किया गया है। साइट के एडमिन से संपर्क करें।'
+                    : data?.error || t.authUnavailable);
                 return;
             }
 

@@ -75,6 +75,24 @@ class PersistenceTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=len(payloads)) as pool:
             return list(pool.map(submit, payloads))
 
+    def test_existing_registration_upgrades_without_resetting_its_session(self):
+        self.assertEqual(self.client.post("/api/auth/register", json=ACCOUNT).status_code, 201)
+        self.engine.dispose()
+        # Recreate the schema and token format used before account moderation.
+        with closing(sqlite3.connect(self.path)) as connection:
+            with connection:
+                connection.execute("ALTER TABLE bhoomi_users DROP COLUMN blocked")
+                connection.execute("ALTER TABLE bhoomi_users DROP COLUMN account_version")
+                user_id, = connection.execute("SELECT id FROM bhoomi_users").fetchone()
+        token = jwt.encode({"sub": user_id, "exp": int(time.time()) + 300},
+                           self.app.config["SECRET_KEY"], algorithm="HS256")
+        self.restart()
+        self.restart()
+        old_session = self.client.post("/api/auth/verify", json={"token": token})
+        self.assertEqual(old_session.status_code, 200)
+        self.assertEqual(old_session.json["user"]["name"], ACCOUNT["name"])
+        self.assertEqual(self.client.post("/api/auth/login", json=ACCOUNT).status_code, 200)
+
     def test_account_and_session_survive_restart(self):
         signup = self.client.post("/api/auth/register", json=ACCOUNT)
         self.assertEqual(signup.status_code, 201)
