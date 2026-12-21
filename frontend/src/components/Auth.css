@@ -1,0 +1,35 @@
+.auth-layout{max-width:105rem;margin:auto;padding:0 var(--gutter) var(--gutter);min-height:100svh;display:flex;flex-direction:column}
+.auth-top,.auth-form-wrap>a,.auth-top>a{display:flex;align-items:center}
+.auth-top{justify-content:space-between;min-height:5.4rem}
+.auth-main{display:grid;grid-template-columns:1fr 1fr;flex:1;background:var(--surface);border-radius:var(--radius-lg);box-shadow:var(--shadow);overflow:hidden}
+.auth-photo{display:flex;align-items:end;padding:clamp(1.8rem,4.1vw,4.7rem);color:white;background:linear-gradient(0deg,#052b20fa,#0d3625a6 27%,transparent 65%),url('/sunrise-1600.webp') 80% center/cover}
+.auth-photo p{font:750 clamp(2.7rem,4.3vw,4.5rem)/1.12 var(--heading);letter-spacing:-.045em}
+.auth-photo em{color:var(--accent);font:italic 500 1em/1.15 var(--display)}
+.auth-photo span{display:block;font-size:1.04rem;margin-top:1.3rem;max-width:39ch}
+.auth-form-wrap{align-self:center;width:min(26.5rem,83%);margin:auto;padding:clamp(1.6rem,4vh,3.5rem) 0;animation:enter var(--motion) var(--ease)}
+.auth-form-wrap>a{gap:.5rem;width:fit-content;font-size:.86rem;color:var(--green);font-weight:600;min-height:2.75rem;margin-bottom:clamp(.8rem,2vh,2rem)}
+.auth-form-wrap h1{font-size:clamp(1.94rem,3vw,2.65rem);font-weight:760;letter-spacing:-.04em}
+.auth-form-wrap input::placeholder{color:var(--muted)}
+.auth-form-wrap>p{margin-top:.55rem;font-size:.94rem;color:var(--muted)}
+.auth-form-wrap .auth-error{background:var(--danger-bg);color:var(--danger);padding:.75rem;border-radius:var(--radius-sm)}
+.auth-field-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.88rem}
+.auth-password>div{position:relative;margin-top:.38rem}
+.auth-password button{position:absolute;inset:0 0 0 auto;display:grid;place-items:center;font-size:1.1rem;color:var(--muted);width:3rem;border-radius:var(--radius-sm)}
+.auth-password input{padding-right:3.1rem}
+.auth-password small{display:block;color:var(--muted);margin-top:.3rem}
+.auth-form-wrap .primary-button{font-size:.96rem;min-height:3.18rem;margin-top:.4rem}
+.auth-form-wrap .auth-switch{width:100%;text-align:center}
+.auth-form-wrap>a:hover{text-decoration:underline}
+@media(max-width:900px){.auth-main{grid-template-columns:40% 60%}.auth-photo{background-position:76% center}.auth-photo span{font-size:.9rem}}
+@media(max-width:710px){
+    .auth-layout{padding:0 1rem 1rem}
+    .auth-top{min-height:4.4rem}
+    .auth-top .brand{font-size:1.14rem;gap:.3rem}
+    .auth-top .brand-mark{height:2rem;width:2rem}
+    .auth-main{display:block;flex:0 0 auto;border:1px solid var(--line);border-radius:var(--radius)}
+    .auth-photo{display:none}
+    .auth-form-wrap{width:auto;padding:.88rem 1.2rem}
+    .auth-form-wrap>a{margin-bottom:.85rem}
+    .auth-field-row{grid-template-columns:1fr 1.3fr}
+}
+@media(max-width:370px){.auth-field-row{grid-template-columns:1fr}.auth-top .language-picker{padding-inline:.3rem}.auth-top .language-picker svg:first-child{display:none}}

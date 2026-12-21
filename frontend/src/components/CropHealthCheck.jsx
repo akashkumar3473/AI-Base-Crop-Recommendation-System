@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { FiCheckCircle, FiInfo, FiVolume2, FiSquare } from 'react-icons/fi';
+import { LuCircleCheck, LuInfo, LuShieldCheck, LuVolume2, LuSquare } from 'react-icons/lu';
+import { PageHeading } from './Interface';
+import './FieldTools.css';
 import CropHealthPhoto from './CropHealthPhoto';
 import useChatSpeech from './useChatSpeech';
 import { cropHealthGuidance, maizePestCheck } from '../cropHealthGuidance';
 import { cropHealthCrops } from '../cropHealthCrops';
 
-const selectClass = 'mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-800/20';
 const uncertainty = {
     title: 'Photo result is inconclusive',
     clue: 'The visible signs did not give a clear match among the conditions covered for this crop.',
@@ -22,40 +23,40 @@ const maizeSilkGuide = {
 
 function GuideLink({ source }) {
     return <a href={source.url} target="_blank" rel="noreferrer"
-        className="text-sm font-medium text-emerald-900 underline underline-offset-2">{source.title}</a>;
+        className="tool-link" lang="en">{source.title}</a>;
 }
 
-function LeafObservations({ crop }) {
+function LeafObservations({ crop, hi }) {
     const [damage, setDamage] = useState('');
     const [pestSigns, setPestSigns] = useState(false);
     return (
-        <div className="min-w-0 rounded-xl border border-stone-200 bg-stone-50 p-4">
-            <label className="block text-sm font-semibold text-slate-900">
-                Your estimate of visible leaf damage
-                <select className={selectClass} value={damage} onChange={(event) => setDamage(event.target.value)}>
-                    <option value="">Estimate the area yourself</option>
-                    <option value="none">No visible damage</option>
-                    <option value="limited">Under 10% of the leaf</option>
-                    <option value="moderate">10–25% of the leaf</option>
-                    <option value="extensive">More than 25% of the leaf</option>
+        <div className="health-observations">
+            <label className="block text-sm font-semibold">
+                {hi ? 'पत्ती पर दिखने वाले नुकसान का आपका अनुमान' : 'Your estimate of visible leaf damage'}
+                <select className="mt-2 tool-input" value={damage} onChange={(event) => setDamage(event.target.value)}>
+                    <option value="">{hi ? 'प्रभावित हिस्से का अनुमान लगाएँ' : 'Estimate the area yourself'}</option>
+                    <option value="none">{hi ? 'कोई नुकसान नहीं दिख रहा' : 'No visible damage'}</option>
+                    <option value="limited">{hi ? 'पत्ती का 10% से कम' : 'Under 10% of the leaf'}</option>
+                    <option value="moderate">{hi ? 'पत्ती का 10–25%' : '10–25% of the leaf'}</option>
+                    <option value="extensive">{hi ? 'पत्ती का 25% से अधिक' : 'More than 25% of the leaf'}</option>
                 </select>
             </label>
-            <p className="mt-2 text-sm text-slate-600">
-                {damage && damage !== 'none' && <strong className="capitalize text-slate-800">{damage}. </strong>}
-                This is your estimate for the photographed leaf. Check several plants to judge how widespread the damage is.
+            <p className="mt-2 tool-caption">
+                {damage && damage !== 'none' && <strong className="capitalize">{hi ? { limited: 'सीमित', moderate: 'मध्यम', extensive: 'अधिक' }[damage] : damage}. </strong>}
+                {hi ? 'यह केवल फोटो में दिख रही पत्ती का आपका अनुमान है। नुकसान कितना फैला है, यह जानने के लिए कई पौधे देखें।' : 'This is your estimate for the photographed leaf. Check several plants to judge how widespread the damage is.'}
             </p>
             {crop === 'maize' && (
-                <div className="mt-4 border-t border-stone-200 pt-4">
-                    <p className="mb-2 text-sm font-semibold text-slate-900">Check signs you see on the plant</p>
-                    <label className="flex items-start gap-2 text-sm font-medium text-slate-800">
-                        <input type="checkbox" checked={pestSigns} className="mt-1 accent-emerald-900"
+                <div className="mt-4 border-t border-[var(--border)] pt-4">
+                    <p className="mb-2 text-sm font-semibold">{hi ? 'पौधे पर दिखने वाले लक्षण चुनें' : 'Check signs you see on the plant'}</p>
+                    <label className="flex items-start gap-2 text-sm font-medium">
+                        <input type="checkbox" checked={pestSigns} className="mt-1 shrink-0"
                             onChange={(event) => setPestSigns(event.target.checked)} />
-                        I see ragged holes and droppings around the centre of the plant.
+                        {hi ? 'मुझे पौधे के बीच में कटे-फटे छेद और कीट का मल दिख रहा है।' : 'I see ragged holes and droppings around the centre of the plant.'}
                     </label>
                     {pestSigns && (
-                        <div className="mt-3 text-sm text-slate-700">
-                            <h4 className="font-semibold text-slate-900">{maizePestCheck.title}</h4>
-                            <p className="mt-1 text-xs text-slate-600">Based on the signs you selected.</p>
+                        <div className="mt-3 text-sm" lang="en">
+                            <h4 className="font-semibold">{maizePestCheck.title}</h4>
+                            <p className="mt-1 tool-caption">Based on the signs you selected.</p>
                             <p className="mt-1">{maizePestCheck.clue} {maizePestCheck.next}</p>
                             <div className="mt-2"><GuideLink source={maizePestCheck.source} /></div>
                         </div>
@@ -66,41 +67,41 @@ function LeafObservations({ crop }) {
     );
 }
 
-function ObservationResult({ result }) {
+function ObservationResult({ result, hi }) {
     const cropInfo = cropHealthCrops.find(({ value }) => value === result.crop);
     const wide = result.framing === 'wide';
     return (
-        <section aria-label="Observation checklist" className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
-            <h2 className="text-xl font-semibold text-slate-900">
-                {wide ? 'Whole-plant photo guidance' : 'Crop observation checklist'}
+        <section aria-label={hi ? 'निरीक्षण सूची' : 'Observation checklist'} className="panel">
+            <h2 className="section-title">
+                {wide ? (hi ? 'पूरे पौधे की फोटो के लिए मार्गदर्शन' : 'Whole-plant photo guidance') : (hi ? 'फसल निरीक्षण सूची' : 'Crop observation checklist')}
             </h2>
-            <p className="mt-2 text-sm text-slate-700">
+            <p className="mt-2 text-sm">
                 {wide && cropInfo?.screening
-                    ? 'A wider photo shows where the symptoms are on the plant. Take a close-up of one affected leaf for an AI check.'
-                    : 'Use this checklist to document symptoms and share clear photos with your local Krishi Vigyan Kendra (KVK).'}
+                    ? (hi ? 'पूरे पौधे की फोटो से लक्षणों की जगह दिखती है। एआई जाँच के लिए प्रभावित पत्ती की पास से फोटो लें।' : 'A wider photo shows where the symptoms are on the plant. Take a close-up of one affected leaf for an AI check.')
+                    : (hi ? 'इस सूची से लक्षण दर्ज करें और स्पष्ट फोटो अपने कृषि विज्ञान केंद्र से साझा करें।' : 'Use this checklist to document symptoms and share clear photos with your local Krishi Vigyan Kendra (KVK).')}
             </p>
             {wide && result.crop === 'maize' && (
-                <div className="mt-4 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-950">
-                    <p>Pink or red threads emerging from a maize ear can be normal corn silk.</p>
+                <div className="health-hint">
+                    <p>{hi ? 'मक्के के भुट्टे से निकलने वाले गुलाबी या लाल रेशे सामान्य हो सकते हैं।' : 'Pink or red threads emerging from a maize ear can be normal corn silk.'}</p>
                     <div className="mt-2"><GuideLink source={maizeSilkGuide} /></div>
                 </div>
             )}
-            <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-slate-700">
-                <li>Find the affected part. Look for spots, browning, holes, insects, or wilting.</li>
-                <li>In daylight, take a sharp close-up of the affected part and a second photo showing the whole plant.</li>
-                <li>Check a few nearby plants. Note which parts are affected, how many plants show symptoms, and when the signs started.</li>
+            <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm">
+                <li>{hi ? 'प्रभावित हिस्से पर धब्बे, भूरापन, छेद, कीट या मुरझाने के लक्षण देखें।' : 'Find the affected part. Look for spots, browning, holes, insects, or wilting.'}</li>
+                <li>{hi ? 'दिन में प्रभावित हिस्से की पास से साफ़ फोटो लें और दूसरी फोटो पूरे पौधे की लें।' : 'In daylight, take a sharp close-up of the affected part and a second photo showing the whole plant.'}</li>
+                <li>{hi ? 'कुछ आसपास के पौधे जाँचें। लिखें कि कौन से हिस्से प्रभावित हैं, कितने पौधों में लक्षण हैं और कब से हैं।' : 'Check a few nearby plants. Note which parts are affected, how many plants show symptoms, and when the signs started.'}</li>
             </ol>
         </section>
     );
 }
 
-function PhotoResult({ result }) {
+function PhotoResult({ result, hi }) {
     const speech = useChatSpeech();
     if (result.status === 'retake') {
         return (
-            <section aria-label="Photo result" className="rounded-2xl border border-amber-200 bg-amber-50 p-5 sm:p-7">
-                <h2 className="font-semibold text-amber-950">Take another photo</h2>
-                <p className="mt-1 text-sm text-amber-900">{result.message}</p>
+            <section aria-label={hi ? 'फोटो का परिणाम' : 'Photo result'} className="health-warning">
+                <h2 className="section-title">{hi ? 'दूसरी फोटो लें' : 'Take another photo'}</h2>
+                <p className="mt-1" lang="en">{result.message}</p>
             </section>
         );
     }
@@ -112,50 +113,51 @@ function PhotoResult({ result }) {
     const guidance = cropHealthGuidance[result.condition] ?? { ...uncertainty, clue: reason ?? uncertainty.clue };
     const coverage = cropHealthCrops.find(({ value }) => value === result.crop)?.coverage;
     const isMatch = result.status === 'match' && result.condition !== 'healthy';
-    const StatusIcon = isMatch ? FiCheckCircle : FiInfo;
+    const StatusIcon = isMatch ? LuCircleCheck : LuInfo;
     const speaking = speech.speaking !== null;
     const speakText = [guidance.title, guidance.clue, ...guidance.next].join('. ');
     return (
-        <section aria-label="Photo result" className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
+        <section aria-label={hi ? 'फोटो का परिणाम' : 'Photo result'} className="panel">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-900">
-                        <StatusIcon aria-hidden="true" /> Photo result
+                    <p className="eyebrow">
+                        <StatusIcon aria-hidden="true" />{hi ? 'फोटो का परिणाम' : 'Photo result'}
                     </p>
-                    <h2 className="mt-1 text-xl font-semibold text-slate-900">{guidance.title}</h2>
+                    <h2 className="section-title mt-2" lang="en">{guidance.title}</h2>
                 </div>
                 {speech.canSpeak && (
                     <button type="button" onClick={() => speaking ? speech.stopSpeaking() : speech.speak(speakText, 'en-IN', 0)}
-                        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-emerald-800 px-3 text-sm font-semibold text-emerald-900 hover:bg-emerald-50">
-                        {speaking ? <><FiSquare aria-hidden="true" /> Stop reading</> : <><FiVolume2 aria-hidden="true" /> Read result aloud</>}
+                        className="outline-button">
+                        {speaking ? <><LuSquare aria-hidden="true" />{hi ? 'रोकें' : 'Stop reading'}</> : <><LuVolume2 aria-hidden="true" />{hi ? 'परिणाम अंग्रेज़ी में सुनें' : 'Read result aloud'}</>}
                     </button>
                 )}
             </div>
-            <p className="mt-2 text-sm text-slate-700">{guidance.clue}</p>
+            <p lang="en" className="mt-3 text-sm">{guidance.clue}</p>
             {(result.status === 'uncertain' || result.condition === 'healthy') && coverage && (
-                <p className="mt-2 text-sm text-slate-600"><strong>This photo check covers</strong> {coverage.toLowerCase()}.</p>
+                <p className="mt-2 tool-caption" lang="en"><strong>This photo check covers</strong> {coverage.toLowerCase()}.</p>
             )}
             {result.candidates?.length > 0 && (
-                <p className="mt-2 text-sm text-slate-600">
-                    Conditions to check further include {result.candidates.map((key) => cropHealthGuidance[key].title.replace(/^Possible /, '')).join(' and ')}.
+                <p className="mt-2 tool-caption" lang="en">
+                    Conditions to check further include {result.candidates.map((key) => cropHealthGuidance[key]?.title.replace(/^Possible /, '')).filter(Boolean).join(' and ')}.
                 </p>
             )}
-            {speech.status && <p className="mt-2 text-sm text-slate-600" role="status">{speech.status}</p>}
+            {speech.status && <p className="mt-2 tool-caption" role="status">{speech.status}</p>}
             <div className="mt-5 grid gap-4 lg:grid-cols-2">
                 <div className="min-w-0">
-                    <h3 className="font-semibold text-slate-900">What to check next</h3>
-                    <ul className="mb-3 mt-2 list-disc space-y-2 pl-5 text-sm text-slate-700">
+                    <h3 className="font-semibold">{hi ? 'अब क्या देखें' : 'What to check next'}</h3>
+                    <ul lang="en" className="mb-3 mt-2 list-disc space-y-2 pl-5 text-sm">
                         {guidance.next.map((step) => <li key={step}>{step}</li>)}
                     </ul>
                     {guidance.source && <GuideLink source={guidance.source} />}
                 </div>
-                <LeafObservations crop={result.crop} />
+                <LeafObservations crop={result.crop} hi={hi} />
             </div>
         </section>
     );
 }
 
-export default function CropHealthCheck({ initialCrop }) {
+export default function CropHealthCheck({ initialCrop, language }) {
+    const hi = language === 'hi';
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [result, setResult] = useState(null);
@@ -195,7 +197,7 @@ export default function CropHealthCheck({ initialCrop }) {
             if (!controller.signal.aborted) setResult({ ...analysis, crop: input.crop });
         } catch {
             if (!controller.signal.aborted) {
-                setError('Could not run the photo check. Check your connection or try a recent browser, then retry.');
+                setError(hi ? 'जाँच शुरू नहीं हुई। इंटरनेट कनेक्शन जाँचें या नए ब्राउज़र में फिर कोशिश करें।' : 'Could not run the photo check. Check your connection or try a recent browser, then retry.');
             }
         } finally {
             if (currentRequest.current === controller) {
@@ -212,21 +214,20 @@ export default function CropHealthCheck({ initialCrop }) {
 
     return (
         <div className="space-y-5">
-            <header>
-                <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight text-slate-900 focus:outline-none sm:text-4xl">Crop health check</h1>
-                <p className="mt-2 text-sm text-slate-600">Check one affected leaf for supported conditions, or get guidance for a whole-plant photo.</p>
-            </header>
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
-                <CropHealthPhoto initialCrop={initialCrop} onAnalyze={analyze} onObserve={showObservations} busy={busy} onReset={reset} />
-                <p className="mt-3 text-xs text-slate-600">
-                    The first check may download a model. Your photo stays on this device.
+            <PageHeading title={<span ref={heading} tabIndex={-1} className="focus:outline-none">{hi ? 'फसल स्वास्थ्य जाँच' : 'Crop health check'}</span>}
+                description={hi ? 'प्रभावित पत्ती की जाँच करें या पूरे पौधे की फोटो के लिए मार्गदर्शन लें।' : 'Check one affected leaf for supported conditions, or get guidance for a whole-plant photo.'} />
+            <div className="panel">
+                <CropHealthPhoto hi={hi} initialCrop={initialCrop} onAnalyze={analyze} onObserve={showObservations} busy={busy} onReset={reset} />
+                <p className="health-privacy tool-caption">
+                    <LuShieldCheck aria-hidden="true" className="shrink-0" size={17} />
+                    {hi ? 'फोटो आपके डिवाइस पर ही रहती है। पहली जाँच में मॉडल डाउनलोड हो सकता है।' : 'Your photo stays on this device. The first check may download a model.'}
                 </p>
-                {busy && <p role="status" className="mt-2 text-sm text-slate-700">Checking the photo. The first check may take longer.</p>}
-                {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+                {busy && <p role="status" className="mt-2 text-sm">{hi ? 'फोटो की जाँच चल रही है। पहली जाँच में अधिक समय लग सकता है।' : 'Checking the photo. The first check may take longer.'}</p>}
+                {error && <p role="alert" className="tool-error">{error}</p>}
             </div>
             <div ref={resultPanel} aria-live="polite">
-                {result?.status === 'observation' && <ObservationResult result={result} />}
-                {result && result.status !== 'observation' && <PhotoResult result={result} />}
+                {result?.status === 'observation' && <ObservationResult result={result} hi={hi} />}
+                {result && result.status !== 'observation' && <PhotoResult result={result} hi={hi} />}
             </div>
         </div>
     );

@@ -1,5 +1,5 @@
+import { LuCloudUpload, LuScanText } from 'react-icons/lu';
 import { useEffect, useId, useRef, useState } from 'react';
-import { FiUploadCloud } from 'react-icons/fi';
 import { parseSoilCard } from '../soilCardFields';
 import { readSoilCard } from '../soilCardReader';
 import { soilCardFormFields } from '../soilCardUnits';
@@ -12,7 +12,7 @@ const readings = [
 ];
 const units = ['mg/kg', 'ppm', 'kg/ha', 'g/kg', '%'];
 const emptySoil = { factor: '', depthCm: '', bulkDensity: '' };
-const inputClass = 'mt-1 w-full min-w-0 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 disabled:opacity-60';
+const inputClass = 'plan-input';
 
 function asMessages(value) {
     if (Array.isArray(value)) return value.filter((item) => typeof item === 'string');
@@ -91,7 +91,7 @@ function ReviewReading({ definition, entry, id, converted, errors, warnings, upd
             )}
             <ReviewMessages id={`${id}-notes`} errors={errors} warnings={warnings} />
             {converted != null && (
-                <p id={`${id}-preview`} className="mt-1.5 text-xs font-semibold text-emerald-900">
+                <p id={`${id}-preview`} className="mt-1.5 text-xs font-semibold text-field">
                     Crop form value {converted}{isPh ? '' : ' mg/kg'}
                 </p>
             )}
@@ -99,7 +99,7 @@ function ReviewReading({ definition, entry, id, converted, errors, warnings, upd
     );
 }
 
-export default function SoilCardScanner({ onApply, disabled = false }) {
+export default function SoilCardScanner({ onApply, disabled = false, hi = false }) {
     const id = useId();
     const activeRead = useRef(null);
     const reviewHeading = useRef(null);
@@ -198,17 +198,17 @@ export default function SoilCardScanner({ onApply, disabled = false }) {
     }
 
     return (
-        <section className="my-5 rounded-xl border border-stone-200 bg-stone-50 p-4" aria-labelledby={`${id}-title`}>
-            <h3 id={`${id}-title`} className="font-semibold text-slate-900">Scan a Soil Health Card</h3>
-            <p className="mt-1 text-sm text-slate-600">Choose a photo or PDF. Your card stays in this browser.</p>
+        <section id="tool-soil" tabIndex={-1} aria-labelledby={`${id}-title`}>
+            <h3 id={`${id}-title`} className="crop-label flex items-center gap-2"><LuScanText className="text-field" size={18} />{hi ? 'मृदा स्वास्थ्य कार्ड स्कैन करें' : 'Scan a Soil Health Card'}</h3>
+            <p className="mt-1 text-sm text-slate-600">{hi ? 'फ़ोटो या PDF चुनें। आपका कार्ड इसी ब्राउज़र में रहता है।' : 'Choose a photo or PDF. Your card stays in this browser.'}</p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-                <label className="cursor-pointer rounded-lg border border-emerald-800 px-3 py-2 text-sm font-semibold text-emerald-900 hover:bg-emerald-50 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-emerald-800 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
+                <label className="outline-button crop-scan-label cursor-pointer">
                     <span className="inline-flex items-center gap-2">
-                        <FiUploadCloud aria-hidden="true" />
-                        Choose photo or PDF
+                        <LuCloudUpload aria-hidden="true" />
+                        {hi ? 'फ़ोटो या PDF चुनें' : 'Choose photo or PDF'}
                     </span>
                     <input
-                        aria-label="Choose soil card photo or PDF"
+                        aria-label={hi ? 'मृदा कार्ड की फ़ोटो या PDF चुनें' : 'Choose soil card photo or PDF'}
                         type="file"
                         accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
                         className="sr-only"
@@ -218,7 +218,7 @@ export default function SoilCardScanner({ onApply, disabled = false }) {
                 </label>
                 {reading && (
                     <button type="button" onClick={discard} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-stone-200">
-                        Cancel scan
+                        {hi ? 'स्कैन रद्द करें' : 'Cancel scan'}
                     </button>
                 )}
             </div>
@@ -228,21 +228,21 @@ export default function SoilCardScanner({ onApply, disabled = false }) {
                     <p role="status" className="text-sm text-slate-700">{reading.stage}</p>
                     {reading.progress != null && (
                         <progress aria-label="Soil card scan progress" max="100" value={reading.progress}
-                            className="h-2 w-full accent-emerald-800" />
+                            className="h-2 w-full accent-primary" />
                     )}
                 </div>
             )}
             {feedback && (
-                <p role={feedback.error ? 'alert' : 'status'} className={`mt-3 text-sm ${feedback.error ? 'text-red-800' : 'text-emerald-900'}`}>
+                <p role={feedback.error ? 'alert' : 'status'} className={`mt-3 text-sm ${feedback.error ? 'text-red-800' : 'text-field'}`}>
                     {feedback.message}
                 </p>
             )}
 
             {review && (
-                <div className="mt-4 rounded-xl border border-stone-200 bg-white p-3 sm:p-4">
-                    <h4 ref={reviewHeading} tabIndex="-1" className="font-semibold text-slate-900">Review soil readings</h4>
-                    <p className="mt-1 text-sm text-slate-600">Check each reading and unit against the card. You can correct the scan or use a subset of the readings.</p>
-                    <fieldset disabled={disabled} className="mt-3 divide-y divide-stone-200">
+                <div className="mt-4 rounded-xl bg-stone-100 p-3">
+                    <h4 ref={reviewHeading} tabIndex="-1" className="font-semibold text-slate-900">{hi ? 'मिट्टी के मान जाँचें' : 'Review soil readings'}</h4>
+                    <p className="mt-1 text-sm text-slate-600">{hi ? 'कार्ड पर हर मान और इकाई जाँचें। आप मान सुधार सकते हैं या केवल कुछ मान भर सकते हैं।' : 'Check each reading and unit against the card. You can correct the scan or use a subset of the readings.'}</p>
+                    <fieldset disabled={disabled} className="mt-3 divide-y divide-stone-300">
                         <legend className="sr-only">Soil readings from the card</legend>
                         {readings.map((definition) => (
                             <ReviewReading
@@ -293,16 +293,16 @@ export default function SoilCardScanner({ onApply, disabled = false }) {
                     </p>
                     <label className="mt-3 flex items-start gap-2 text-sm text-slate-800">
                         <input type="checkbox" checked={confirmed} disabled={disabled || !valueCount}
-                            onChange={(event) => setConfirmed(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-emerald-800" />
-                        I checked the values and units on the card.
+                            onChange={(event) => setConfirmed(event.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-primary" />
+                        {hi ? 'मैंने कार्ड के मान और इकाइयाँ जाँच ली हैं।' : 'I checked the values and units on the card.'}
                     </label>
                     <div className="mt-3 flex flex-wrap gap-2">
                         <button type="button" onClick={apply} disabled={disabled || !confirmed || !valueCount}
-                            className="rounded-lg bg-[#174b35] px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-60">
-                            Apply reviewed values
+                            className="primary-button">
+                            {hi ? 'जाँचे हुए मान भरें' : 'Apply reviewed values'}
                         </button>
                         <button type="button" onClick={discard} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-stone-100">
-                            Continue manually
+                            {hi ? 'खुद भरें' : 'Continue manually'}
                         </button>
                     </div>
                 </div>

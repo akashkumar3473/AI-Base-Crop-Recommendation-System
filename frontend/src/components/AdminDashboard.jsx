@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-    FiChevronLeft, FiChevronRight, FiEyeOff, FiLock, FiMapPin, FiRefreshCw,
-    FiSearch, FiShield, FiTrash2, FiUnlock, FiUserPlus, FiUsers, FiX,
-} from 'react-icons/fi';
+    LuChevronLeft, LuChevronRight, LuEyeOff, LuLock, LuMapPin, LuRefreshCw,
+    LuSearch, LuShield, LuTrash2, LuLockOpen, LuUserRoundPlus, LuUsers, LuX,
+} from 'react-icons/lu';
 import { API_URL } from '../config';
 import './AdminDashboard.css';
 
@@ -11,7 +11,7 @@ const labels = {
         area: 'Admin dashboard', title: 'Registered users', lock: 'Lock dashboard', refresh: 'Refresh',
         total: 'Total users', recent: 'Joined in the last 7 days', cities: 'Cities',
         name: 'User', email: 'Email', city: 'City', phone: 'Phone', joined: 'Registered', id: 'Account ID',
-        search: 'Search users', hint: 'Search name, email, city or phone', clear: 'Clear search',
+        search: 'Search users', hint: 'Name, email, city or phone', clear: 'Clear search',
         show: 'Show phone numbers', hidden: 'Hidden', you: 'You', close: 'Close', details: 'View details for',
         next: 'Next', prev: 'Previous', of: 'of', loading: 'Loading registrations…',
         empty: 'No registered users yet.', noMatch: 'No users match your search.',
@@ -99,7 +99,7 @@ function Unlock({ authToken, setAdmin, onLogout, t }) {
 
     return (
         <section className="admin-unlock">
-            <FiLock size={26} aria-hidden="true" />
+            <LuLock size={26} aria-hidden="true" />
             <h1>{t.locked}</h1>
             <p>{t.prompt}</p>
             <form onSubmit={unlock} className="auth-form">
@@ -179,7 +179,7 @@ function Details({ person, t, locale, onClose, onChange, admin, setAdmin }) {
                     <h2 id="person-heading">{person.name}</h2>
                     <AccountStatus person={person} t={t} />
                 </div>
-                <button type="button" disabled={pending} onClick={onClose} aria-label={t.close}><FiX /></button>
+                <button type="button" disabled={pending} onClick={onClose} aria-label={t.close}><LuX /></button>
             </header>
             {action ? (
                 <form className="account-confirm" onSubmit={submit}>
@@ -208,14 +208,14 @@ function Details({ person, t, locale, onClose, onChange, admin, setAdmin }) {
                             [t.joined, new Date(person.created_at).toLocaleString(locale)], [t.id, person.id],
                         ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
                     </dl>
-                    {person.is_owner ? <p className="owner-note"><FiShield />{t.owner}</p>
+                    {person.is_owner ? <p className="owner-note"><LuShield />{t.owner}</p>
                         : person.is_owner === false && Number.isInteger(person.version) && (
                             <div className="admin-actions account-options">
                                 <button type="button" onClick={() => setAction(toggle)}>
-                                    {person.blocked ? <FiUnlock /> : <FiLock />}{t[toggle]}
+                                    {person.blocked ? <LuLockOpen /> : <LuLock />}{t[toggle]}
                                 </button>
                                 <button type="button" className="delete-option" onClick={() => setAction('delete')}>
-                                    <FiTrash2 />{t.delete}
+                                    <LuTrash2 />{t.delete}
                                 </button>
                             </div>
                         )}
@@ -278,18 +278,18 @@ function Directory({ admin, setAdmin, user, t, locale }) {
         <>
             <header className="admin-heading">
                 <div>
-                    <p><FiShield aria-hidden="true" />{t.area}</p>
+                    <p><LuShield aria-hidden="true" />{t.area}</p>
                     <h1>{t.title}</h1>
                 </div>
                 <div className="admin-actions">
                     <button type="button" onClick={() => update({})} disabled={!ready && !error}>
-                        <FiRefreshCw aria-hidden="true" />{t.refresh}
+                        <LuRefreshCw aria-hidden="true" />{t.refresh}
                     </button>
-                    <button type="button" onClick={() => setAdmin(null)}><FiLock aria-hidden="true" />{t.lock}</button>
+                    <button type="button" onClick={() => setAdmin(null)}><LuLock aria-hidden="true" />{t.lock}</button>
                 </div>
             </header>
             <dl className="admin-stats">
-                {[[<FiUsers />, t.total, result?.total], [<FiUserPlus />, t.recent, result?.recent], [<FiMapPin />, t.cities, result?.cities]]
+                {[[<LuUsers />, t.total, result?.total], [<LuUserRoundPlus />, t.recent, result?.recent], [<LuMapPin />, t.cities, result?.cities]]
                     .map(([icon, label, value]) => (
                         <div key={label}>
                             <dt><span aria-hidden="true">{icon}</span>{label}</dt>
@@ -305,7 +305,7 @@ function Directory({ admin, setAdmin, user, t, locale }) {
             <section className="admin-list" aria-label={t.title}>
                 <div className="admin-tools">
                     <label className="admin-query">
-                        <FiSearch aria-hidden="true" />
+                        <LuSearch aria-hidden="true" />
                         <input type="search" aria-label={t.search} placeholder={t.hint} maxLength={320} value={search}
                             onChange={event => update({ search: event.target.value, page: 1 })} />
                     </label>
@@ -322,7 +322,7 @@ function Directory({ admin, setAdmin, user, t, locale }) {
                     <p className="admin-message" role="status">{t.loading}</p>
                 ) : !result.users.length ? (
                     <div className="admin-message" role="status">
-                        <FiSearch aria-hidden="true" />{search ? t.noMatch : t.empty}
+                        <LuSearch aria-hidden="true" />{search ? t.noMatch : t.empty}
                         {search && <button onClick={() => update({ page: 1, search: '' })}>{t.clear}</button>}
                     </div>
                 ) : (
@@ -338,18 +338,18 @@ function Directory({ admin, setAdmin, user, t, locale }) {
                                             <Avatar name={person.name} />
                                             <div>
                                                 <strong>{person.name}</strong>
-                                                {person.email === user.email && <small>{t.you}</small>}
+                                                {(person.is_owner || person.email === user.email) && <small>{t.you}</small>}
                                                 <AccountStatus person={person} t={t} />
                                                 <span>{person.email}</span>
                                             </div>
                                         </div>
                                     </td>
                                     <td data-label={t.city}>{person.city}</td>
-                                    <td data-label={t.phone}>{person.phone ?? <span className="admin-hidden"><FiEyeOff aria-hidden="true" />{t.hidden}</span>}</td>
+                                    <td data-label={t.phone}>{person.phone ?? <span className="admin-hidden"><LuEyeOff aria-hidden="true" />{t.hidden}</span>}</td>
                                     <td data-label={t.joined}><time dateTime={person.created_at}>{fmt.format(new Date(person.created_at))}</time></td>
                                     <td>
                                         <button type="button" aria-label={`${t.details} ${person.name}`} onClick={() => setSelected(person)}>
-                                            <FiChevronRight aria-hidden="true" />
+                                            <LuChevronRight aria-hidden="true" />
                                         </button>
                                     </td>
                                 </tr>
@@ -362,10 +362,10 @@ function Directory({ admin, setAdmin, user, t, locale }) {
                         <span role="status">{start + 1}–{start + result.users.length} {t.of} {result.matched}</span>
                         <div className="admin-actions">
                             <button disabled={page <= 1} onClick={() => update({ page: page - 1 })}>
-                                <FiChevronLeft aria-hidden="true" />{t.prev}
+                                <LuChevronLeft aria-hidden="true" />{t.prev}
                             </button>
                             <button disabled={start + result.users.length >= result.matched} onClick={() => update({ page: page + 1 })}>
-                                {t.next}<FiChevronRight aria-hidden="true" />
+                                {t.next}<LuChevronRight aria-hidden="true" />
                             </button>
                         </div>
                     </footer>

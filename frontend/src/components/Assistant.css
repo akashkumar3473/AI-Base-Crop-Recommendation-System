@@ -1,0 +1,46 @@
+#assistant-dialog{
+    position:fixed;inset:auto 1.4rem var(--assistant-bottom,1.4rem) auto;margin:0;padding:0;
+    width:min(28.5rem,calc(100vw - 2rem));max-width:none;max-height:none;height:min(44rem,var(--assistant-height,calc(100dvh - 3rem)));
+    border-radius:var(--radius-lg);box-shadow:var(--float);overflow:hidden;font-size:.92rem;
+}
+#assistant-dialog[open]{display:flex;flex-direction:column;animation:enter var(--motion) var(--ease)}
+#assistant-dialog::backdrop{background:#092c2159}
+#assistant-dialog header,.voice-settings,.voice-settings label,#assistant-dialog button,#assistant-dialog form>div{display:flex;align-items:center;gap:.55rem}
+#assistant-dialog header{background:var(--forest);padding:1rem 1.22rem;color:white;gap:.72rem}
+#assistant-dialog header img{border:1px solid #ffffff50;border-radius:.8rem}
+#assistant-dialog h2{color:white;font-size:1.14rem;font-weight:720}
+#assistant-dialog header button{margin-left:auto;justify-content:center;min-height:2.75rem;min-width:2.75rem;border-radius:50%;font-size:1.35rem}
+#assistant-dialog header button:hover{background:#ffffff1c}
+.voice-settings{padding:.55rem 1.1rem;justify-content:space-between;flex-wrap:wrap;font-size:.8rem}
+.voice-settings label{min-height:2.65rem;cursor:pointer}
+.voice-settings svg{font-size:1.1rem;color:var(--green)}
+.voice-settings select{border:1px solid var(--border);padding:.5rem;font-size:.89rem;border-radius:var(--radius-sm)}
+.voice-settings input{width:1rem;height:1rem}
+#assistant-dialog [role=log]{min-height:0;overflow-y:auto;flex:1;background:var(--paper);padding:1.2rem;display:flex;flex-direction:column;gap:.92rem;overscroll-behavior:contain;outline-offset:-4px}
+.bubble{max-width:92%;line-height:1.65;padding:.8rem 1rem;border-radius:1.1rem;overflow-wrap:anywhere;white-space:pre-wrap}
+.bubble.assistant{background:var(--surface);border:1px solid var(--line);align-self:flex-start;border-top-left-radius:.18rem}
+.bubble.user{align-self:flex-end;background:var(--primary);color:var(--on-primary);border-bottom-right-radius:.18rem}
+.bubble button,.assistant-starters button{border-radius:2rem;padding:.54rem .95rem;font-size:.8rem;font-weight:600;min-height:2.65rem;color:var(--green);background:var(--surface);border:1px solid var(--border)}
+.bubble button{margin-top:.55rem}
+.assistant-starters{display:flex;flex-wrap:wrap;gap:.45rem}
+.bubble button:hover,.assistant-starters button:hover{background:var(--tint)}
+#assistant-dialog form{padding:1rem 1rem max(1rem,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+#assistant-dialog form textarea{resize:none;flex:1;border-radius:var(--radius);border:1px solid var(--border);padding:.72rem;font-size:1rem;line-height:1.42}
+#assistant-dialog form textarea::placeholder{color:var(--muted)}
+#assistant-dialog form button{border-radius:50%;font-size:1.12rem;min-width:2.8rem;padding:.6rem}
+#assistant-dialog form [aria-pressed=true]{background:var(--danger-bg);color:var(--danger)}
+#assistant-dialog form p,.replying{color:var(--muted);font-size:.78rem;margin-top:.62rem}
+#assistant-dialog [role=alert]{color:var(--danger)}
+@media(max-width:550px){
+    #assistant-dialog{width:100vw;right:0;bottom:var(--assistant-bottom,0px);height:var(--assistant-height,100dvh);border-radius:0}
+    #assistant-dialog header{padding:.7rem .95rem}
+    #assistant-dialog h2{font-size:1.04rem}
+    .voice-settings{font-size:.75rem;padding:.45rem .8rem;gap:.25rem}
+    .voice-settings select{max-width:7rem}
+    #assistant-dialog form{padding-inline:.75rem}
+}
+@media(max-height:480px){
+    #assistant-dialog{height:var(--assistant-height,100dvh);bottom:var(--assistant-bottom,0px);overflow-y:auto}
+    #assistant-dialog [role=log]{min-height:5rem}
+    #assistant-dialog header,.voice-settings,#assistant-dialog form{padding-block:.25rem}
+}

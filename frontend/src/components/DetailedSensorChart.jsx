@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatReading, sensorMetrics } from './sensorMetrics';
 
@@ -11,7 +11,7 @@ const chartTypes = {
 };
 const timestampFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-function DetailedSensorChart({ data, t }) {
+function DetailedSensorChart({ data, t, hi }) {
     const [chartType, setChartType] = useState('line');
     const [timeRange, setTimeRange] = useState('24h');
     const [selected, setSelected] = useState(['temperature', 'moisture']);
@@ -32,22 +32,22 @@ function DetailedSensorChart({ data, t }) {
     const latest = readings.at(-1);
 
     return (
-        <section className="min-w-0 rounded-2xl border border-stone-200 bg-white p-5">
+        <section id="sensor-trends" tabIndex={-1} className="panel">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold text-slate-900">{t.detailedSensorData}</h2>
+                <h2 className="section-title">{t.detailedSensorData}</h2>
                 <div className="flex flex-wrap gap-2">
-                    <select value={chartType} onChange={(event) => setChartType(event.target.value)} aria-label="Chart type"
+                    <select value={chartType} onChange={(event) => setChartType(event.target.value)} aria-label={hi?'चार्ट का प्रकार':'Chart type'}
                         className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm text-slate-700">
-                        <option value="line">Line chart</option>
-                        <option value="bar">Bar chart</option>
-                        <option value="area">Area chart</option>
+                        <option value="line">{hi?'रेखा':'Line chart'}</option>
+                        <option value="bar">{hi?'स्तंभ':'Bar chart'}</option>
+                        <option value="area">{hi?'क्षेत्र':'Area chart'}</option>
                     </select>
                     {timestampsAvailable && (
-                        <select value={timeRange} onChange={(event) => setTimeRange(event.target.value)} aria-label="Sensor chart time range"
+                        <select value={timeRange} onChange={(event) => setTimeRange(event.target.value)} aria-label={hi?'समय सीमा':'Sensor chart time range'}
                             className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm text-slate-700">
-                            <option value="24h">Last 24 hours</option>
-                            <option value="7d">Last 7 days</option>
-                            <option value="30d">Last 30 days</option>
+                            <option value="24h">{hi?'पिछले 24 घंटे':'Last 24 hours'}</option>
+                            <option value="7d">{hi?'पिछले 7 दिन':'Last 7 days'}</option>
+                            <option value="30d">{hi?'पिछले 30 दिन':'Last 30 days'}</option>
                         </select>
                     )}
                 </div>
@@ -56,13 +56,13 @@ function DetailedSensorChart({ data, t }) {
                 <p className="mt-4 text-sm text-slate-600">{t.emptyChart || 'No sensor readings are available for this period.'}</p>
             ) : (
                 <>
-                    <div className="mb-3 mt-4 flex flex-wrap gap-2" aria-label="Sensors to display">
+                    <div className="mb-3 mt-4 flex flex-wrap gap-2" role="group" aria-label={hi?'दिखाए जाने वाले सेंसर':'Sensors to display'}>
                         {available.map(({ key, label, color }) => (
                             <button type="button" key={key} aria-pressed={selected.includes(key)}
                                 onClick={() => setSelected((previous) => previous.includes(key)
                                     ? previous.filter((current) => current !== key)
                                     : [...previous, key])}
-                                className="flex items-center gap-1.5 rounded-full border border-stone-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-stone-100 aria-pressed:border-emerald-700 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-900">
+                                className="metric-choice">
                                 <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
                                 {t[key] || label}
                             </button>
@@ -71,16 +71,16 @@ function DetailedSensorChart({ data, t }) {
                     {displayed.length > 0 ? (
                         <div className="h-64 min-w-0">
                             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                                <Chart data={readings} margin={{ top: 12, right: 12, left: 0, bottom: 3 }}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" vertical={false} />
-                                    <XAxis dataKey="time" minTickGap={25} tick={{ fontSize: 11, fill: '#475569' }} />
-                                    <YAxis width={42} tick={{ fontSize: 11, fill: '#475569' }} />
-                                    <Tooltip />
+                                <Chart data={readings} accessibilityLayer margin={{ top: 12, right: 12, left: 0, bottom: 3 }}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
+                                    <XAxis dataKey="time" minTickGap={25} tick={{ fontSize: 11, fill: 'var(--muted)' }} />
+                                    <YAxis width={42} tick={{ fontSize: 11, fill: 'var(--muted)' }} />
+                                    <Tooltip contentStyle={{background:'var(--surface)', borderColor:'var(--line)', borderRadius:12, fontSize:12}}/>
                                     <Legend wrapperStyle={{ fontSize: 12 }} />
                                     {displayed.map(({ key, label, unit, color }) => (
                                         <Series key={key} dataKey={key} name={unit ? `${t[key] || label} (${unit})` : t[key] || label}
                                             stroke={color} strokeWidth={2} fill={color} fillOpacity={chartType === 'area' ? 0.18 : 1}
-                                            isAnimationActive={false} {...(chartType === 'line' ? { dot: readings.length === 1 } : {})} />
+                                            isAnimationActive={false} {...(chartType !== 'bar' ? { dot: readings.length <= 5 } : {})} />
                                     ))}
                                 </Chart>
                             </ResponsiveContainer>
@@ -107,4 +107,4 @@ function DetailedSensorChart({ data, t }) {
     );
 }
 
-export default DetailedSensorChart;
+export default memo(DetailedSensorChart);

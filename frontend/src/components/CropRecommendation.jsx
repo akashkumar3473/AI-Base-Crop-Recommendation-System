@@ -1,108 +1,136 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
+import {
+    LuArrowRight, LuCalendarDays, LuCheck, LuCloudSun, LuFlaskConical, LuMapPin, LuRadio, LuScanLine,
+    LuStore, LuTrendingUp,
+} from 'react-icons/lu';
 import { API_URL } from '../config';
 import { getCurrentWeather } from '../currentWeather';
+import { PageHeading, Loading } from './Interface';
 import SoilCardScanner from './SoilCardScanner';
+import './CropPlanning.css';
 
 const SowingPlanner = lazy(() => import('./SowingPlanner'));
 const MandiPrices = lazy(() => import('./MandiPrices'));
 const CropProfitability = lazy(() => import('./CropProfitability'));
 
-const cropImages = {
-    rice: 'https://images.unsplash.com/photo-1536053296406-53f39f4e8d8f?auto=format&w=700&q=75',
-    cotton: 'https://images.unsplash.com/photo-1605000797499-95a51c5269ae?auto=format&w=700&q=75',
-    maize: 'https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&w=700&q=75',
-    mango: 'https://images.unsplash.com/photo-1553279768-865429fa0078?auto=format&w=700&q=75',
-};
-
 const fields = [
     { key: 'N', label: 'Nitrogen (N)', translation: 'nitrogen', sensor: 'nitrogen', unit: 'mg/kg', min: 0 },
     { key: 'P', label: 'Phosphorus (P)', translation: 'phosphorus', sensor: 'phosphorus', unit: 'mg/kg', min: 0 },
     { key: 'K', label: 'Potassium (K)', translation: 'potassium', sensor: 'potassium', unit: 'mg/kg', min: 0 },
-    { key: 'pH', label: 'Soil pH', sensor: 'ph', min: 0, max: 14 },
-    { key: 'rainfall', label: 'Seasonal rainfall (mm)', translation: 'seasonalRainfall', min: 0 },
-    { key: 'temperature', label: 'Temperature (°C)', sensor: 'temperature', min: -50, max: 60 },
-    { key: 'Area_in_hectares', label: 'Area (hectares)', min: 0 },
+    { key: 'pH', label: 'Soil pH', hindi: 'मिट्टी का pH', sensor: 'ph', min: 0, max: 14 },
+    { key: 'rainfall', label: 'Seasonal rainfall', hindi: 'मौसमी वर्षा', unit: 'mm', min: 0 },
+    { key: 'temperature', label: 'Temperature', hindi: 'तापमान', sensor: 'temperature', unit: '°C', min: -50, max: 60 },
+    { key: 'Area_in_hectares', label: 'Area', hindi: 'क्षेत्रफल', unit: 'hectares', min: 0 },
 ];
 
-const fieldClass = 'mt-1 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-slate-900 focus:border-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-800/20';
+const tools = {
+    roi: ['Crop profitability', 'लाभ और लागत', 'compare yields, costs and returns', 'उपज, लागत और लाभ की तुलना करें'],
+    sowing: ['District sowing planner', 'ज़िला बुवाई योजना', 'check local weather risks for sowing', 'बुवाई के समय मौसम के जोखिम जाँचें'],
+    mandi: ['Nearby mandi prices', 'नज़दीकी मंडी भाव', 'find local wholesale prices', 'स्थानीय थोक भाव देखें'],
+};
 
-function CropResult({ result, t, profitabilityOpen, onOpenProfitability, onCropHealth }) {
-    const { recommended_crop: crop, confidence, top_predictions: suggestions = [],
-        predictions: yieldPredictions = [], fertilizer_recommendation: fertilizers = [] } = result;
-    const image = cropImages[crop.toLowerCase()];
+function sensorValues(snapshot) {
+    return Object.fromEntries(fields.filter(({ sensor }) => sensor && Number.isFinite(snapshot?.[sensor]))
+        .map(({ key, sensor }) => [key, snapshot[sensor]]));
+}
+
+function focusPanel(id) {
+    const node = document.getElementById(id);
+    node?.focus({ preventScroll: true });
+    node?.scrollIntoView({ block: 'start' });
+}
+
+function cleanPrediction(data) {
+    const list = (v) => Array.isArray(v) ? v : [];
+    const hasText = (v) => typeof v === 'string' && v.trim();
+    return {
+        ...data,
+        top_predictions: list(data.top_predictions).filter(item => hasText(item?.crop)),
+        predictions: list(data.predictions).filter(item => hasText(item?.Crop)),
+        fertilizer_recommendation: list(data.fertilizer_recommendation).filter(hasText),
+    };
+}
+
+function asPercent(value) {
+    if (typeof value !== 'string' || !/^\d+(\.\d+)?%$/.test(value)) return null;
+    return parseFloat(value) <= 100 ? value : null;
+}
+
+const CropResult = memo(function CropResult({ result, t, hi, profitabilityOpen, onOpenProfitability, onCropHealth, changed }) {
+    const { recommended_crop: crop, confidence, top_predictions: suggestions,
+        predictions: yieldPredictions, fertilizer_recommendation: fertilizers } = result;
 
     return (
-        <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7" aria-labelledby="crop-result">
-            <h2 id="crop-result" className="text-sm font-semibold text-emerald-900">Recommended crop</h2>
-            <p className="mt-1 text-3xl font-semibold capitalize text-slate-900">{crop}</p>
-            {confidence && <p className="mt-1 text-sm text-slate-600">Model confidence {confidence}</p>}
-            {image && <img src={image} alt="" loading="lazy" decoding="async" className="mt-5 h-36 w-full rounded-xl object-cover sm:h-44" />}
-
+        <section className="panel crop-results" id="plan-result" tabIndex={-1} aria-labelledby="crop-result">
+            {changed && <p className="crop-notice mb-4" role="status">{hi ? 'विवरण बदले हैं। नई सिफारिश प्राप्त करें।' :
+                'Inputs changed. Get a new recommendation to update these results and planning tools.'}</p>}
+            <div className="crop-feature">
+                <div>
+                    <h2 id="crop-result" className="eyebrow">{hi ? 'सुझाई गई फसल' : 'Recommended crop'}</h2>
+                    <p className="text-3xl font-bold capitalize">{crop}</p>
+                    {asPercent(confidence) && <p className="text-sm">{hi ? 'मॉडल का विश्वास' : 'Model confidence'} {confidence}</p>}
+                </div>
+                <span className="crop-art" aria-hidden="true" />
+            </div>
             {suggestions.length > 0 && (
-                <div className="mt-6">
-                    <h3 className="text-base font-semibold text-slate-900">Top suggestions</h3>
-                    <ol className="mt-2 divide-y divide-stone-100">
-                        {suggestions.map(({ crop: name, probability }) => {
+                <div className="mt-5">
+                    <h3 className="section-title">{hi ? 'प्रमुख सुझाव' : 'Top suggestions'}</h3>
+                    <ol className="mt-3 space-y-3">
+                        {suggestions.map(({ crop: name, probability }, index) => {
                             const estimatedYield = yieldPredictions.find((item) => item.Crop === name)?.Predicted_Yield_t_ha;
                             return (
-                                <li className="flex items-center justify-between gap-3 py-2.5 text-sm" key={name}>
-                                    <div>
-                                        <span className="font-medium capitalize text-slate-800">{name}</span>
-                                        {Number.isFinite(estimatedYield) && (
-                                            <p className="text-xs text-slate-600">{t.predictedYield || 'Predicted yield'} {estimatedYield} t/ha</p>
-                                        )}
+                                <li className="text-sm" key={name + index}>
+                                    <div className="flex items-center justify-between gap-3 font-semibold capitalize">
+                                        <span>{name}</span>
+                                        <span className="tabular-nums text-field">{asPercent(probability)}</span>
                                     </div>
-                                    <span className="font-semibold tabular-nums text-emerald-900">{probability}</span>
+                                    {asPercent(probability) && <div className="crop-bar"><i style={{ width: probability }} /></div>}
+                                    {Number.isFinite(estimatedYield) && (
+                                        <p className="text-xs text-subtle">{t.predictedYield || 'Predicted yield'} {estimatedYield} t/ha</p>
+                                    )}
                                 </li>
                             );
                         })}
                     </ol>
                 </div>
             )}
-
             {fertilizers.length > 0 && (
                 <div className="mt-5 rounded-xl bg-stone-100 p-4">
-                    <h3 className="text-base font-semibold text-slate-900">Fertilizer guidance</h3>
-                    <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
-                        {fertilizers.map((item) => <li key={item}>{item}</li>)}
+                    <h3 className="font-bold">{hi ? 'खाद की सलाह' : 'Fertilizer guidance'}</h3>
+                    <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+                        {fertilizers.map((item, i) => <li key={i}>{item}</li>)}
                     </ul>
                 </div>
             )}
-            <div className="mt-6 flex flex-wrap gap-2">
-                <a href="#sowing-planner" className="inline-flex min-h-10 items-center rounded-lg border border-emerald-800 px-3.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50">
-                    Plan sowing
-                </a>
-                <a href="#mandi-prices" className="inline-flex min-h-10 items-center rounded-lg border border-emerald-800 px-3.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50">
-                    Mandi prices
-                </a>
+            <div className="crop-actions">
+                <a href="#sowing" className="outline-button"><LuCalendarDays />{hi ? 'बुवाई योजना' : 'Plan sowing'}</a>
+                <a href="#mandi" className="outline-button"><LuStore />{hi ? 'मंडी भाव' : 'Mandi prices'}</a>
                 <button type="button" aria-expanded={profitabilityOpen}
                     aria-controls={profitabilityOpen ? 'crop-profitability' : undefined} onClick={onOpenProfitability}
-                    className="inline-flex min-h-10 items-center rounded-lg bg-[#174b35] px-3.5 text-sm font-semibold text-white hover:bg-emerald-900">
-                    Compare profitability
-                </button>
+                    className="primary-button"><LuTrendingUp />{hi ? 'लाभ की तुलना' : 'Compare profitability'}</button>
                 {onCropHealth && (
-                    <button type="button" onClick={() => onCropHealth(crop)}
-                        className="inline-flex min-h-10 items-center rounded-lg border border-emerald-800 px-3.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50">
-                        Check crop health
+                    <button type="button" onClick={() => onCropHealth(crop)} className="outline-button">
+                        <LuScanLine />{hi ? 'फसल की जाँच' : 'Check crop health'}
                     </button>
                 )}
             </div>
         </section>
     );
-}
+});
 
-function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendation, onCropHealth, t = {} }) {
-    const [form, setForm] = useState(() => {
-        const initial = { Crop_Type: sensorPrefill?.season || 'kharif', Area_in_hectares: 1 };
-        for (const { key, sensor } of fields) {
-            if (key !== 'Area_in_hectares') {
-                initial[key] = Number.isFinite(sensorPrefill?.[sensor]) ? sensorPrefill[sensor] : '';
-            }
-        }
-        return initial;
-    });
+function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onRecommendation, onCropHealth,
+    t = {}, language, active = true, tool = '', setPage }) {
+    const hi = language === 'hi';
+    const [form, setForm] = useState(() => ({
+        Crop_Type: sensorPrefill?.season || 'kharif', N: '', P: '', K: '', pH: '', rainfall: '', temperature: '',
+        Area_in_hectares: 1, ...sensorValues(sensorPrefill),
+    }));
+    const [appliedSnapshot, setAppliedSnapshot] = useState(sensorPrefill);
+    const [lastPrefill, setLastPrefill] = useState(sensorPrefill);
+    const [seasonEdited, setSeasonEdited] = useState(false);
     const [result, setResult] = useState(null);
     const [profitabilityOpen, setProfitabilityOpen] = useState(false);
+    const showProfitability = profitabilityOpen || tool === 'roi';
     const [sowingDistrict, setSowingDistrict] = useState(null);
     const [predictionError, setPredictionError] = useState('');
     const [predicting, setPredicting] = useState(false);
@@ -113,14 +141,42 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
     const [weatherLoading, setWeatherLoading] = useState(false);
     const predictionRequest = useRef(null);
     const weatherRequest = useRef(null);
+    const predictionForm = useRef(null);
+    const snapshot = sensorData === undefined ? sensorPrefill : sensorData;
+    // A dashboard action sends a fresh object. Keep existing manual edits until the farmer chooses Quick fill.
+    if (sensorPrefill !== lastPrefill) {
+        setLastPrefill(sensorPrefill);
+        if (sensorPrefill && fields.every(({ key }) => key === 'Area_in_hectares' || form[key] === '')) {
+            setForm({ ...form, ...sensorValues(sensorPrefill), Crop_Type: seasonEdited ? form.Crop_Type : sensorPrefill.season || form.Crop_Type });
+            setAppliedSnapshot(sensorPrefill);
+        }
+    }
+    const readings = sensorValues(snapshot);
+    const canImport = Object.keys(readings).length > 0;
+    const imported = Boolean(appliedSnapshot) && canImport && Object.entries(readings).every(([key, value]) => String(form[key]) === String(value));
+    const pendingTool = !result && tools[tool];
 
     useEffect(() => () => {
         predictionRequest.current?.abort();
         weatherRequest.current?.abort();
     }, []);
 
+    useEffect(() => {
+        if (!active || predictionRequest.current) return;
+        const destination = tool ? 'tool-' + tool : result ? 'plan-result' : null;
+        if (!destination) return;
+        const frame = requestAnimationFrame(() => {
+            if (tool === 'roi' && result) setProfitabilityOpen(true);
+            focusPanel(destination);
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [active, tool, result]);
+
     const handleChange = ({ target: { name, value } }) => {
         setForm((previous) => ({ ...previous, [name]: value }));
+        if (name === 'temperature') setWeatherMessage(null);
+        if (name === 'Crop_Type') setSeasonEdited(true);
+        setPredictionError('');
     };
 
     const applySoilCard = (values) => {
@@ -131,12 +187,9 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
 
     const openProfitability = () => {
         setProfitabilityOpen(true);
-        const panel = document.getElementById('crop-profitability');
-        if (!panel) return;
-        panel.focus({ preventScroll: true });
-        panel.scrollIntoView({ block: 'start' });
+        if (tool === 'roi') focusPanel('tool-roi');
+        else setPage?.('roi');
     };
-
     const fetchTemperature = async (event) => {
         event.preventDefault();
         const location = weatherCity.trim();
@@ -158,8 +211,9 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
                 setWeatherLocations(reading.locations);
                 return;
             }
+            if (!Number.isFinite(reading.temperature)) throw new TypeError();
             setForm((previous) => ({ ...previous, temperature: reading.temperature }));
-            setWeatherMessage({ text: `Temperature loaded for ${reading.name}.`, source: reading.source, error: false });
+            setWeatherMessage({ text: hi ? `${reading.name} का तापमान ${reading.temperature} °C भरा गया।` : `Temperature loaded for ${reading.name}. ${reading.temperature} °C`, source: reading.source, error: false });
         } catch (requestError) {
             if (!controller.signal.aborted) {
                 const message = requestError instanceof TypeError || requestError instanceof SyntaxError || requestError.name === 'TimeoutError'
@@ -175,7 +229,7 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
 
     const handlePredict = async (event) => {
         event.preventDefault();
-        if (predictionRequest.current) return;
+        if (predictionRequest.current || weatherRequest.current) return;
 
         const numericFields = fields.map(({ key }) => [key, Number(form[key])]);
         if (numericFields.some(([key, value]) => form[key] === '' || !Number.isFinite(value)) || Number(form.Area_in_hectares) <= 0) {
@@ -186,6 +240,7 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
         const controller = new AbortController();
         predictionRequest.current = controller;
         setResult(null);
+        setSowingDistrict(null);
         setProfitabilityOpen(false);
         setPredictionError('');
         setPredicting(true);
@@ -198,11 +253,14 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
                 signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
             });
             const data = await response.json().catch(() => null);
-            if (!response.ok || !data?.recommended_crop) {
+            if (!response.ok || typeof data?.recommended_crop !== 'string' || !data.recommended_crop.trim()) {
                 throw new Error(data?.error || 'Crop recommendations are temporarily unavailable.');
             }
-            setResult({ ...data, fieldAreaHectares: inputs.Area_in_hectares });
-            onRecommendation?.(data);
+            if (controller.signal.aborted) return;
+            const prediction = cleanPrediction(data);
+            setResult({ ...prediction, fieldAreaHectares: inputs.Area_in_hectares, inputs: form });
+            onRecommendation?.(prediction);
+            if (tool === 'soil' && window.location.hash === '#soil') setPage?.('recommendation');
         } catch (requestError) {
             if (!controller.signal.aborted) {
                 const message = requestError instanceof TypeError || requestError.name === 'TimeoutError'
@@ -222,105 +280,180 @@ function CropRecommendation({ city = '', weather, sensorPrefill, onRecommendatio
     const plannerLocation = weatherLocations.find((location) => location.id === weatherLocationId
         && location.countryCode === 'IN' && location.district && location.state);
 
-    return (
-        <div className="space-y-5">
-            <header>
-                <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">{t.cropRecommendation || 'Crop Recommendation'}</h1>
-                <p className="mt-2 text-sm text-slate-600">{t.cropRecommendationSubtitle || 'Enter your field conditions to compare suitable crops.'}</p>
-            </header>
-            {predictionError && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">{predictionError}</p>}
-            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-                <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7" aria-labelledby="field-details">
-                    <h2 id="field-details" className="text-xl font-semibold text-slate-900">Field details</h2>
-                    {sensorPrefill && fields.some(({ sensor }) => Number.isFinite(sensorPrefill[sensor])) && (
-                        <p className="mt-2 text-sm text-slate-600">{t.reviewSoilReadings || 'Review the prefilled readings and enter seasonal rainfall before continuing.'}</p>
-                    )}
-                    <SoilCardScanner onApply={applySoilCard} disabled={predicting} />
-                    <form onSubmit={fetchTemperature} className="my-5 rounded-xl bg-stone-100 p-4">
-                        <label htmlFor="recommendation-city" className="text-sm font-medium text-slate-700">Weather lookup city</label>
-                        <div className="mt-1 flex flex-col gap-2 sm:flex-row">
-                            <input id="recommendation-city" value={weatherCity} onChange={(event) => {
-                                setWeatherCity(event.target.value);
-                                setWeatherLocations([]);
-                                setWeatherLocationId('');
-                                setWeatherMessage(null);
-                            }} required disabled={weatherLoading} placeholder="City, state or postal code" className={`${fieldClass} !mt-0 min-w-0`} />
-                            <button type="submit" disabled={weatherLoading || (weatherLocations.length > 0 && !weatherLocationId)}
-                                className="shrink-0 rounded-xl border border-emerald-800 px-3.5 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50 disabled:opacity-55">
-                                {weatherLoading ? 'Looking up…' : 'Get temperature'}
-                            </button>
-                        </div>
-                        {weatherLocations.length > 0 && (
-                            <div className="mt-3">
-                                <label htmlFor="weather-location" className="text-sm font-medium text-slate-700">Choose location</label>
-                                <select id="weather-location" value={weatherLocationId} required disabled={weatherLoading} className={fieldClass}
-                                    onChange={(event) => {
-                                        setWeatherLocationId(event.target.value);
-                                        setWeatherMessage(null);
-                                    }}>
-                                    <option value="">Select a matching location</option>
-                                    {weatherLocations.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-                                </select>
-                            </div>
-                        )}
-                        {weatherMessage && (
-                            <p className={`mt-2 text-sm ${weatherMessage.error ? 'text-red-800' : 'text-emerald-900'}`}
-                                role={weatherMessage.error ? 'alert' : 'status'}>
-                                {weatherMessage.text}
-                                {weatherMessage.source === 'Open-Meteo' && (
-                                    <> Weather data provided by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a>.</>
-                                )}
-                            </p>
-                        )}
-                    </form>
+    const invalid = (field) => {
+        if (form[field.key] === '') return false;
+        const n = Number(form[field.key]);
+        return !Number.isFinite(n) || n < field.min || n > field.max || (field.key === 'Area_in_hectares' && !n);
+    };
+    const completed = fields.filter(field => form[field.key] !== '' && !invalid(field)).length + 1;
 
-                    <form onSubmit={handlePredict} className="space-y-5">
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <label className="text-sm font-medium text-slate-700">
-                                Crop season
-                                <select name="Crop_Type" value={form.Crop_Type} onChange={handleChange} className={fieldClass}>
-                                    <option value="kharif">Kharif</option>
-                                    <option value="rabi">Rabi</option>
-                                    <option value="zaid">Zaid</option>
-                                </select>
-                            </label>
-                            {fields.map(({ key, label, translation, unit, min, max }) => (
-                                <label key={key} className="text-sm font-medium text-slate-700">
-                                    {t[translation] || label}
-                                    {unit && <span className="ml-1 font-normal text-slate-600">({unit})</span>}
-                                    <input type="number" step="any" name={key} value={form[key]} onChange={handleChange}
-                                        min={min} max={max} required className={fieldClass} />
+    function input(key) {
+        const field = fields.find(f => f.key === key);
+        const label = t[field.translation] || (hi && field.hindi) || field.label;
+        const unit = hi && key === 'Area_in_hectares' ? 'हेक्टेयर' : field.unit;
+        return <div>
+            <label className="crop-label" htmlFor={'plan-' + key}>{label}
+                {unit && <span> ({unit})</span>}
+            </label>
+            <input className="plan-input" type="number" step="any" id={'plan-' + key} name={key}
+                disabled={predicting || (weatherLoading && key === 'temperature')}
+                required value={form[key]} onChange={handleChange} min={field.min} max={field.max}
+                aria-invalid={invalid(field) || undefined} aria-describedby={invalid(field) ? key + '-error' : undefined}
+                placeholder={key === 'pH' ? '0 – 14' : undefined} />
+            {invalid(field) && <p id={key + '-error'} className="text-red-800 text-xs mt-1">
+                {hi ? 'मान सीमा' : 'Valid range'} {field.max != null ? field.min + ' – ' + field.max : key === 'Area_in_hectares' ? '> 0' : '≥ 0'}
+            </p>}
+        </div>;
+    }
+
+    const lookup = (
+        <form onSubmit={fetchTemperature} className="crop-lookup">
+            <label htmlFor="recommendation-city" className="crop-label"><LuMapPin aria-hidden="true" />{hi ? 'मौसम के लिए शहर' : 'Weather lookup city'}</label>
+            <div className="crop-lookup-row">
+                <input id="recommendation-city" value={weatherCity} onChange={(event) => {
+                    setWeatherCity(event.target.value);
+                    setWeatherLocations([]);
+                    setWeatherLocationId('');
+                    setWeatherMessage(null);
+                }} required disabled={weatherLoading} placeholder={hi ? 'शहर या पिन कोड' : 'City, state or postal code'} className="plan-input" />
+                <button type="submit" disabled={predicting || weatherLoading || (weatherLocations.length > 0 && !weatherLocationId)}
+                    className="outline-button">
+                    {weatherLoading ? (hi ? 'खोज रहे हैं…' : 'Looking up…') : (hi ? 'तापमान भरें' : 'Get temperature')}
+                </button>
+            </div>
+            {weatherLocations.length > 0 && (
+                <div className="mt-3">
+                    <label htmlFor="weather-location" className="crop-label">{hi ? 'स्थान चुनें' : 'Choose location'}</label>
+                    <select id="weather-location" value={weatherLocationId} required disabled={weatherLoading} className="plan-input"
+                        onChange={(event) => {
+                            setWeatherLocationId(event.target.value);
+                            setWeatherMessage(null);
+                        }}>
+                        <option value="">{hi ? 'सही स्थान चुनें' : 'Select a matching location'}</option>
+                        {weatherLocations.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                    </select>
+                </div>
+            )}
+            {weatherMessage && (
+                <p className={`mt-2 text-sm ${weatherMessage.error ? 'text-red-800' : 'text-field'}`}
+                    role={weatherMessage.error ? 'alert' : 'status'}>
+                    {weatherMessage.text}
+                    {weatherMessage.source === 'Open-Meteo' && (
+                        <> Weather data provided by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a>.</>
+                    )}
+                </p>
+            )}
+        </form>
+    );
+
+    return (
+        <div className="crop-plan">
+            <PageHeading eyebrow={hi ? 'खेती की योजना' : 'Season planning'}
+                title={t.cropRecommendation || 'Crop recommendation'}
+                description={hi ? 'मिट्टी और मौसम के अनुसार फसलों की तुलना करें।' : 'Compare crops for your soil, field size and growing season.'} />
+            {pendingTool && <div className="panel crop-context" id={'tool-' + tool} tabIndex={-1}>
+                <div><h2 className="section-title">{pendingTool[hi ? 1 : 0]}</h2>
+                    <p>{hi ? 'पहले फसल की सिफारिश लें। फिर ' + pendingTool[3] + '।' :
+                        'Get a recommendation first. Then ' + pendingTool[2] + ' for the suggested crops.'}</p>
+                </div>
+                <button type="button" className="primary-button" onClick={() => {
+                    const missing = fields.find(f => form[f.key] === '' || invalid(f));
+                    const target = predictionForm.current.elements.namedItem(missing?.key || 'Crop_Type');
+                    target.focus();
+                    target.scrollIntoView({ block: 'center' });
+                }}>{hi ? 'खेत का विवरण भरें' : 'Enter field details'}<LuArrowRight /></button>
+            </div>}
+            <div className={'crop-layout' + (result ? ' has-result' : '')}>
+                <section className="panel crop-fields" aria-labelledby="field-details">
+                    <div className="crop-title">
+                        <h2 id="field-details" className="section-title">{hi ? 'खेत का विवरण' : 'Field details'}</h2>
+                        <span>{completed} / {fields.length + 1} {hi ? 'पूरे' : 'complete'}</span>
+                    </div>
+                    <div className="crop-bar"><i style={{ width: completed / (fields.length + 1) * 100 + '%' }} /></div>
+                    <form onSubmit={handlePredict} ref={predictionForm}>
+                        <div className="crop-group">
+                            <h3><LuCalendarDays />{hi ? 'मौसम और क्षेत्रफल' : 'Season & area'}</h3>
+                            <div className="crop-pair">
+                                <label className="crop-label">
+                                    {hi ? 'फसल का मौसम' : 'Crop season'}
+                                    <select name="Crop_Type" value={form.Crop_Type} disabled={predicting} onChange={handleChange} className="plan-input">
+                                        <option value="kharif">{hi ? 'खरीफ' : 'Kharif'}</option>
+                                        <option value="rabi">{hi ? 'रबी' : 'Rabi'}</option>
+                                        <option value="zaid">{hi ? 'ज़ायद' : 'Zaid'}</option>
+                                    </select>
                                 </label>
-                            ))}
+                                {input('Area_in_hectares')}
+                            </div>
                         </div>
-                        <button type="submit" disabled={predicting || weatherLoading}
-                            className="w-full rounded-xl bg-[#174b35] px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-60">
-                            {predicting ? 'Getting recommendation…' : t.getRecommendation || 'Recommend crop'}
+                        <div className="crop-group">
+                            <h3><LuFlaskConical />{hi ? 'मिट्टी की जाँच' : 'Soil readings'}</h3>
+                            <p>{hi ? 'अपनी जाँच रिपोर्ट से मान भरें या मृदा कार्ड स्कैन करें।' : 'Use your soil test results or scan a Soil Health Card.'}</p>
+                            <div className="crop-pair">{['N','P','K','pH'].map(key => <div key={key}>{input(key)}</div>)}</div>
+                        </div>
+                        <div className="crop-group">
+                            <h3><LuCloudSun />{hi ? 'मौसम' : 'Weather conditions'}</h3>
+                            <p>{hi ? 'फसल के पूरे मौसम की कुल वर्षा भरें।' : 'Enter total rainfall for the growing season, in millimetres.'}</p>
+                            <div className="crop-pair">{input('rainfall')}{input('temperature')}</div>
+                        </div>
+                        {predictionError && <p role="alert" className="crop-notice mb-3">{predictionError}</p>}
+                        <button type="submit" disabled={predicting || weatherLoading} className="primary-button w-full">
+                            {predicting ? (hi ? 'सिफारिश मिल रही है…' : 'Getting recommendation…') : t.getRecommendation || 'Recommend crop'}
+                            <LuArrowRight />
                         </button>
                     </form>
                 </section>
-
-                {result?.recommended_crop && (
-                    <CropResult result={result} t={t} profitabilityOpen={profitabilityOpen}
-                        onOpenProfitability={openProfitability} onCropHealth={onCropHealth} />
-                )}
+                <div className="panel crop-imports">
+                    <h2 className="section-title">{hi ? 'मान अपने आप भरें' : 'Quick fill'}</h2>
+                    {canImport && <div className="crop-import-sensor">
+                        <button type="button" className="outline-button" disabled={predicting || weatherLoading || imported}
+                            onClick={() => {
+                                setForm(current => ({ ...current, ...readings }));
+                                setAppliedSnapshot(snapshot);
+                                setWeatherMessage(null);
+                                setPredictionError('');
+                            }}>
+                            {imported ? <LuCheck /> : <LuRadio />}
+                            {imported ? (hi ? 'सेंसर के मान भरे गए' : 'Sensor readings applied') : (hi ? 'सेंसर के मान भरें' : 'Use sensor readings')}
+                        </button>
+                        <p>{imported ? t.reviewSoilReadings || 'Check these readings before continuing.' :
+                            hi ? 'साझा सेंसर के मान मिट्टी व तापमान के मान बदल देंगे।' : 'Shared readings replace available soil and temperature values.'}</p>
+                    </div>}
+                    <SoilCardScanner onApply={applySoilCard} disabled={predicting} hi={hi} />
+                    {lookup}
+                </div>
+                <div className="crop-outcome">
+                    {result ? <CropResult result={result} t={t} hi={hi} profitabilityOpen={showProfitability}
+                        changed={Object.keys(result.inputs).some(key => String(form[key]) !== String(result.inputs[key]))}
+                        onOpenProfitability={openProfitability} onCropHealth={onCropHealth} /> :
+                        predicting ? <Loading label={hi ? 'फसलों की तुलना हो रही है' : 'Comparing suitable crops'} /> :
+                        <div className="crop-feature crop-guide">
+                            <div>
+                                <h2 className="section-title">{hi ? 'अगला चरण' : 'After your recommendation'}</h2>
+                                <p>{hi ? 'बुवाई का मौसम और मंडी भाव देखें और संभावित लाभ की तुलना करें।' :
+                                    'Check sowing weather, find mandi prices and compare potential profits.'}</p>
+                            </div>
+                            <span className="crop-art" aria-hidden="true" />
+                        </div>}
+                </div>
             </div>
-            {profitabilityOpen && suggestedCrops.length > 0 && (
-                <Suspense fallback={<p id="crop-profitability" role="status">Loading profitability comparison…</p>}>
-                    <CropProfitability crops={suggestedCrops} fieldAreaHectares={result.fieldAreaHectares} city={weatherCity}
-                        initialLocation={plannerLocation} plannerLocation={sowingDistrict} />
-                </Suspense>
-            )}
-            {suggestedCrops.length > 0 && (
-                <Suspense fallback={<p id="sowing-planner" role="status">{t.loading || 'Loading the sowing planner…'}</p>}>
-                    <SowingPlanner city={weatherCity} crops={suggestedCrops} initialLocation={plannerLocation} onDistrictSelected={setSowingDistrict} />
-                </Suspense>
-            )}
-            {suggestedCrops.length > 0 && (
-                <Suspense fallback={<p id="mandi-prices" role="status">{t.loading || 'Loading mandi prices…'}</p>}>
-                    <MandiPrices city={weatherCity} crops={suggestedCrops} initialLocation={plannerLocation} plannerLocation={sowingDistrict} />
-                </Suspense>
-            )}
+            {result && <>
+                {showProfitability && <div id="tool-roi" tabIndex={-1}>
+                    <Suspense fallback={<Loading label={t.loading} />}>
+                        <CropProfitability crops={suggestedCrops} fieldAreaHectares={result.fieldAreaHectares} city={weatherCity}
+                            initialLocation={plannerLocation} plannerLocation={sowingDistrict} hi={hi} />
+                    </Suspense>
+                </div>}
+                <div id="tool-sowing" tabIndex={-1}>
+                    <Suspense fallback={<Loading label={t.loading} />}>
+                        <SowingPlanner city={weatherCity} crops={suggestedCrops} initialLocation={plannerLocation} onDistrictSelected={setSowingDistrict} hi={hi} />
+                    </Suspense>
+                </div>
+                <div id="tool-mandi" tabIndex={-1}>
+                    <Suspense fallback={<Loading label={t.loading} />}>
+                        <MandiPrices city={weatherCity} crops={suggestedCrops} initialLocation={plannerLocation} plannerLocation={sowingDistrict} hi={hi} />
+                    </Suspense>
+                </div>
+            </>}
         </div>
     );
 }

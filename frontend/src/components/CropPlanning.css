@@ -1,0 +1,124 @@
+.crop-plan {
+    container: plan / inline-size;
+    display: grid;
+    gap: var(--gap);
+    grid-template-columns: minmax(0,1fr);
+    overflow-wrap: anywhere;
+}
+.crop-plan .page-heading { margin: 0 }
+.crop-plan .panel { container-type: inline-size }
+.crop-layout {
+    display: grid;
+    align-items: start;
+    gap: var(--gap);
+    grid-template-columns: minmax(0,1.48fr) minmax(20rem,1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "fields imports" "fields outcome";
+}
+.crop-layout.has-result { grid-template-areas: "fields outcome" "imports outcome" }
+.crop-fields { grid-area: fields }
+.crop-imports { grid-area: imports }
+.crop-outcome { grid-area: outcome; min-width: 0 }
+.crop-lookup { display: grid; gap: .35rem }
+.crop-title, .crop-context, .crop-actions, .crop-lookup-row, .crop-feature {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .65rem;
+}
+.crop-title span, .crop-context p, .crop-guide p, .crop-group p, .crop-import-sensor p {
+    color: var(--muted);
+    font-size: .82rem;
+    line-height: 1.55;
+}
+.crop-context { flex-wrap: wrap; border-left: .25rem solid var(--green) }
+.crop-context p, .crop-group h3 + p, .crop-guide p { margin-top: .25rem }
+.crop-title span { font-weight: 580; color: var(--green) }
+.crop-bar { height: .34rem; background: var(--soft); border-radius: 2rem; margin: .75rem 0 0; overflow: hidden }
+.crop-results .crop-bar { margin: .35rem 0 }
+.crop-bar i { display: block; height: 100%; border-radius: inherit; background: var(--green); transition: width var(--motion) var(--ease) }
+.crop-group, .crop-imports > * + * { padding-block: 1.15rem }
+.crop-imports > :last-child { padding-bottom: 0 }
+.crop-group + .crop-group, .crop-imports > * + * + * { border-top: 1px solid var(--line) }
+.crop-import-sensor p { margin-top: .45rem }
+.crop-group h3, .crop-plan .crop-tool-heading, .crop-imports .crop-label {
+    display: flex; gap: .55rem; align-items: center;
+}
+.crop-group h3 { font: 750 1rem/1.45 var(--heading) }
+.crop-group h3 svg, .crop-tool-heading svg, .crop-lookup svg { color: var(--green); flex-shrink: 0; font-size: 1.15rem }
+.crop-plan .crop-tool-heading { font: 760 1.22rem/1.4 var(--heading) }
+.crop-tool-heading svg { padding: .5rem; background: var(--tint); width: 2.3rem; height: 2.3rem; border-radius: .8rem }
+.crop-pair { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .75rem 1rem; margin-top: .85rem; align-items: end }
+.crop-label { display: block; min-width: 0; color: var(--ink); font: 590 .835rem/1.5 var(--font) }
+.crop-label span { font-size: .8rem; font-weight: 470; color: var(--muted) }
+.crop-plan .plan-input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 2.85rem;
+    padding: .65rem .8rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+    background-color: var(--surface);
+    margin-top: .3rem;
+    font: 460 .93rem/1.4 var(--font);
+    font-variant-numeric: tabular-nums;
+}
+.crop-plan .plan-input::placeholder { color: var(--muted) }
+.crop-plan .plan-input:hover { border-color: var(--muted) }
+.crop-plan .plan-input:focus-visible { outline-offset: 1px; outline-width: 2px }
+.crop-plan .plan-input[aria-invalid=true] { border-color: var(--danger) }
+.crop-group p[id$="-error"] { color: var(--danger) }
+.crop-plan .primary-button, .crop-plan .outline-button { min-height: 2.875rem }
+.crop-plan .outline-button { border-color: var(--border); color: var(--green); padding-inline: .85rem }
+.crop-plan .crop-lookup-row input { margin: 0; flex: 1 1 8rem; width: auto }
+.crop-lookup-row { flex-wrap: wrap }
+.crop-lookup-row button { flex: 1 0 auto; max-width: 100% }
+.crop-scan-label:focus-within { outline: 3px solid var(--focus); outline-offset: 2px }
+.crop-scan-label:has(:disabled) { cursor: not-allowed; opacity: .65 }
+.crop-feature { background: var(--tint); padding: 1rem; border-radius: var(--radius-sm) }
+.crop-guide { padding: var(--pad); border-radius: var(--radius) }
+.crop-art { display: block; flex: none; width: clamp(4rem,28%,7rem); aspect-ratio: 1; background: url('/farm-tools.webp') no-repeat 0 0/200% auto }
+.crop-guide .crop-art { background-position: 100% 100% }
+.crop-actions { flex-wrap: wrap; margin-top: 1.2rem }
+.crop-actions > * { flex: 1 1 auto }
+.crop-notice { border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--warn); padding: .85rem; font-size: var(--small) }
+.crop-plan .crop-tool-form { display: grid; align-items: end; gap: .8rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,11.5rem), 1fr)) }
+.crop-plan .crop-tool-form > button { padding-inline: .65rem }
+.crop-plan .crop-compare { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%,17rem), 1fr)) }
+.crop-plan .crop-total { font: 780 1.65rem/1.35 var(--heading); font-variant-numeric: tabular-nums }
+.crop-plan .crop-total + dl > div { align-items: baseline }
+.crop-plan .crop-leaders:not(:empty) { margin-top: 1rem; padding: 1rem; background: var(--tint); border-radius: var(--radius-sm) }
+.crop-plan .crop-mandi-row { border-bottom: 1px solid var(--line); padding: 1rem; font-size: var(--small); font-variant-numeric: tabular-nums }
+.crop-plan .crop-mandi-row:nth-child(odd) { background: var(--paper) }
+.crop-plan .crop-mandi-row:hover { background: var(--soft) }
+.crop-plan .crop-report-header,.crop-plan .crop-mandi-row dl { display:grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: .8rem }
+.crop-plan .crop-report-header { color:var(--muted); font-weight:620; font-size:var(--caption); margin-top:1.2rem; padding-inline:1rem }
+.crop-plan .crop-mandi-row dt { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
+.crop-plan .forecast-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap:.85rem; margin-top:1rem }
+.crop-plan .forecast-strip > li { background:var(--sky-bg); border-radius:var(--radius-sm); padding:1rem; font-size:var(--small) }
+.crop-plan .forecast-strip dd { font-weight:620; color:var(--sky); font-variant-numeric:tabular-nums }
+@container plan (max-width: 50rem) {
+    .crop-layout, .crop-layout.has-result { grid-template-columns:minmax(0,1fr); grid-template-areas: "imports" "fields" "outcome" }
+}
+@container (max-width: 36rem) {
+    .crop-plan .crop-report-header { display:none }
+    .crop-plan .crop-mandi-row dl { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .crop-plan .crop-mandi-row dt { position:static; width:auto; height:auto; clip-path:none; overflow:visible }
+}
+@container (max-width: 24rem) {
+    .crop-pair { gap: .7rem }
+    .crop-plan .plan-input { padding-inline:.55rem }
+    .crop-lookup-row button, .crop-lookup-row input { flex-basis: 100% }
+    .crop-guide { padding:1rem }
+}
+@container (max-width: 18rem) {
+    .crop-pair, .crop-plan .crop-mandi-row dl { grid-template-columns: 1fr }
+    .crop-art { display:none }
+}
+@media(max-width:740px) {
+    .crop-plan .plan-input { font-size:1rem }
+    .crop-plan .panel { padding:1rem }
+    .crop-imports > * + * { padding-block: .9rem }
+}

@@ -1,10 +1,78 @@
 import { useEffect, useRef, useState } from 'react';
+import { LuCloud, LuCloudFog, LuCloudLightning, LuCloudRain, LuCloudSnow, LuCloudSun, LuDroplets, LuMapPin, LuSearch, LuSun, LuWind } from 'react-icons/lu';
+import { PageHeading } from './Interface';
+import './FieldTools.css';
 import { getWeatherForecast } from '../weatherForecast';
 
-const formatDay = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-const formatTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
+const descriptions = {
+    Clear: 'साफ़', 'Mostly clear': 'मुख्यतः साफ़', 'Partly cloudy': 'आंशिक बादल', Overcast: 'घने बादल',
+    Fog: 'कोहरा', 'Freezing fog': 'जमने वाला कोहरा', Drizzle: 'बूंदाबांदी', 'Freezing drizzle': 'जमने वाली बूंदाबांदी',
+    Rain: 'बारिश', 'Heavy rain': 'भारी बारिश', 'Freezing rain': 'जमने वाली बारिश', Snow: 'बर्फ़बारी',
+    'Heavy snow': 'भारी बर्फ़बारी', 'Snow grains': 'बर्फ़ के कण', Showers: 'बौछारें', 'Heavy showers': 'तेज़ बौछारें',
+    'Snow showers': 'बर्फ़ की बौछारें', Thunderstorms: 'गरज के साथ बारिश', 'Heavy thunderstorms': 'तेज़ गरज के साथ बारिश',
+    'Thunderstorms with hail': 'गरज के साथ ओले',
+};
 
-function WeatherForecast({ city: profileCity = '', compact = false }) {
+function ForecastIcon({ item }) {
+    if (item.icon) return <img alt="" src={`https://openweathermap.org/img/wn/${item.icon}.png`}
+        width="50" height="50" loading="lazy" decoding="async" />;
+    const description = item.description;
+    if (!description) return null;
+    if (/thunder/i.test(description)) return <LuCloudLightning />;
+    if (/snow/i.test(description)) return <LuCloudSnow />;
+    if (/drizzle|shower|rain/i.test(description)) return <LuCloudRain />;
+    if (/fog/i.test(description)) return <LuCloudFog />;
+    if (description === 'Overcast') return <LuCloud />;
+    if (description === 'Partly cloudy') return <LuCloudSun />;
+    if (/clear/i.test(description)) return <LuSun />;
+    return null;
+}
+
+function ForecastDays({ forecast, hi }) {
+    const locale = hi ? 'hi-IN' : 'en-IN';
+    const day = new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
+    return (
+        <section aria-labelledby="forecast-location" className="mt-7">
+            <h2 id="forecast-location" className="section-title flex items-center gap-2">
+                <LuMapPin aria-hidden="true" className="shrink-0" />{forecast.name}
+            </h2>
+            <p className="tool-caption mt-1">{hi ? 'हर दिन स्थानीय दोपहर के सबसे नज़दीक उपलब्ध अनुमान।' : 'Each day shows the available forecast closest to local noon.'}</p>
+            <ul className="weather-days">
+                {forecast.days.map((item) => (
+                    <li key={item.local.toISOString()} className="panel">
+                        <div>
+                            <p className="font-semibold">{day.format(item.local)}</p>
+                            <p className="tool-caption">{time.format(item.local)} {hi ? 'स्थानीय' : 'local'}</p>
+                        </div>
+                        <div>
+                            <div className="weather-temp">
+                                {Math.round(item.temperature)}°C
+                                <span aria-hidden="true"><ForecastIcon item={item} /></span>
+                            </div>
+                            {item.description && <p className="capitalize">{hi ? descriptions[item.description] ?? item.description : item.description}</p>}
+                        </div>
+                        <div className="weather-metrics">
+                            <p><LuDroplets aria-hidden="true" /> {hi ? 'नमी' : 'Humidity'} {item.humidity == null ? '—' : `${item.humidity}%`}</p>
+                            <p><LuWind aria-hidden="true" /> {hi ? 'हवा' : 'Wind'} {item.wind == null ? '—' : `${item.wind} m/s`}</p>
+                        </div>
+                    </li>
+                ))}
+            </ul>
+            <p className="tool-caption mt-3">
+                {hi ? 'मौसम का स्रोत ' : 'Weather data provided by '}
+                {forecast.source === 'Open-Meteo'
+                    ? <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="tool-link">Open-Meteo</a>
+                    : <a href="https://openweathermap.org/" target="_blank" rel="noreferrer" className="tool-link">OpenWeather</a>}
+            </p>
+        </section>
+    );
+}
+
+function WeatherForecast({ city: profileCity = '', compact = false, language }) {
+    const hi = language === 'hi';
+    const title = hi ? 'मौसम पूर्वानुमान' : 'Weather forecast';
+    const description = hi ? 'अगले पाँच दिनों का तापमान, नमी और हवा देखें।' : 'Check temperature, humidity and wind for the next five days.';
     const [city, setCity] = useState(profileCity);
     const [locations, setLocations] = useState([]);
     const [locationId, setLocationId] = useState('');
@@ -12,7 +80,6 @@ function WeatherForecast({ city: profileCity = '', compact = false }) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const request = useRef(null);
-    const Heading = compact ? 'h2' : 'h1';
     const selectedLocation = locations.find((item) => item.id === locationId);
 
     useEffect(() => () => request.current?.abort(), []);
@@ -30,7 +97,7 @@ function WeatherForecast({ city: profileCity = '', compact = false }) {
         const location = city.trim();
         if (request.current || (locations.length > 0 && !selectedLocation)) return;
         if (!location) {
-            setError('Enter a city name to get a forecast.');
+            setError(hi ? 'शहर का नाम लिखें।' : 'Enter a city name to get a forecast.');
             return;
         }
 
@@ -47,7 +114,7 @@ function WeatherForecast({ city: profileCity = '', compact = false }) {
             else setForecast(result);
         } catch (requestError) {
             if (!controller.signal.aborted) {
-                const fallback = 'Could not load the forecast. Try again in a moment.';
+                const fallback = hi ? 'पूर्वानुमान नहीं मिला। कुछ समय बाद फिर कोशिश करें।' : 'Could not load the forecast. Try again in a moment.';
                 setError(requestError instanceof Error && !(requestError instanceof TypeError) && requestError.name !== 'TimeoutError'
                     ? requestError.message
                     : fallback);
@@ -59,70 +126,50 @@ function WeatherForecast({ city: profileCity = '', compact = false }) {
     };
 
     return (
-        <div className="space-y-5">
-            <header>
-                <Heading className={`font-semibold tracking-tight text-slate-900 ${compact ? 'text-2xl' : 'text-3xl sm:text-4xl'}`}>Weather forecast</Heading>
-                <p className="mt-2 text-sm text-slate-600">Check temperature, humidity and wind for the next five days.</p>
-            </header>
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
-                <form onSubmit={fetchForecast} className="max-w-xl">
-                    <label htmlFor="forecast-city" className="text-sm font-medium text-slate-700">City</label>
-                    <div className="mt-1 flex flex-col gap-2 sm:flex-row">
-                        <input id="forecast-city" placeholder="Enter a city" value={city} onChange={changeCity}
-                            required disabled={loading}
-                            className="min-w-0 flex-1 rounded-xl border border-stone-300 px-3.5 py-2.5 text-slate-900 focus:border-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-800/20" />
+        <div className="weather-tool">
+            {compact ? <header className="mb-4">
+                <h2 className="section-title">{title}</h2>
+                <p className="tool-caption mt-1">{description}</p>
+            </header> : <PageHeading title={title} description={description} />}
+            <div className="panel weather-search">
+                <form onSubmit={fetchForecast}>
+                    <label htmlFor="forecast-city" className="tool-label">{hi ? 'शहर' : 'City'}</label>
+                    <div className="mt-2 flex flex-col gap-3 sm:flex-row">
+                        <div className="relative flex-1 min-w-0">
+                            <LuMapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--green)]" aria-hidden="true" />
+                            <input id="forecast-city" placeholder={hi ? 'शहर का नाम लिखें' : 'Enter a city'} value={city}
+                                onChange={changeCity} required disabled={loading} className="tool-input" />
+                        </div>
                         <button type="submit" disabled={loading || (locations.length > 0 && !selectedLocation)}
-                            className="shrink-0 rounded-xl bg-[#174b35] px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-60">
-                            {loading ? 'Getting forecast…' : 'Get forecast'}
+                            className="primary-button shrink-0">
+                            <LuSearch aria-hidden="true" />
+                            {loading ? (hi ? 'खोज रहे हैं…' : 'Getting forecast…') : (hi ? 'पूर्वानुमान देखें' : 'Get forecast')}
                         </button>
                     </div>
                     {locations.length > 0 && (
-                        <div className="mt-3">
-                            <label htmlFor="forecast-location-choice" className="text-sm font-medium text-slate-700">Choose location</label>
+                        <div className="mt-4">
+                            <label htmlFor="forecast-location-choice" className="tool-label">{hi ? 'स्थान चुनें' : 'Choose location'}</label>
                             <select id="forecast-location-choice" value={locationId} required disabled={loading}
                                 onChange={(event) => {
                                     setLocationId(event.target.value);
                                     setForecast(null);
                                     setError('');
                                 }}
-                                className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-slate-900 focus:border-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-800/20">
-                                <option value="">Select a matching location</option>
+                                className="tool-input mt-2">
+                                <option value="">{hi ? 'सही स्थान चुनें' : 'Select a matching location'}</option>
                                 {locations.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
                             </select>
                         </div>
                     )}
-                    {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
+                    {error && <p role="alert" className="tool-error">{error}</p>}
                 </form>
+                <span aria-hidden="true" className="tool-art" />
             </div>
-
-            {forecast && (
-                <section aria-labelledby="forecast-location">
-                    <h2 id="forecast-location" className="text-lg font-semibold text-slate-900">{forecast.name}</h2>
-                    <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                        {forecast.days.map((item) => (
-                            <li key={item.local.toISOString()} className="rounded-2xl border border-stone-200 bg-white p-4 text-sm">
-                                <p className="font-semibold text-slate-900">{formatDay.format(item.local)}</p>
-                                <p className="text-xs text-slate-600">{formatTime.format(item.local)} local</p>
-                                <div className="mt-2 flex items-center">
-                                    <p className="text-2xl font-semibold tabular-nums text-emerald-900">{Math.round(item.temperature)}°C</p>
-                                    {item.icon && (
-                                        <img alt="" src={`https://openweathermap.org/img/wn/${item.icon}.png`}
-                                            width="50" height="50" loading="lazy" decoding="async" />
-                                    )}
-                                </div>
-                                {item.description && <p className="capitalize text-slate-700">{item.description}</p>}
-                                <p className="mt-2 text-slate-600">Humidity {item.humidity == null ? '—' : `${item.humidity}%`}</p>
-                                <p className="text-slate-600">Wind {item.wind == null ? '—' : `${item.wind} m/s`}</p>
-                            </li>
-                        ))}
-                    </ul>
-                    {forecast.source === 'Open-Meteo' && (
-                        <p className="mt-3 text-sm text-slate-600">
-                            Weather data provided by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a>.
-                        </p>
-                    )}
-                </section>
-            )}
+            <div aria-live="polite">
+                {loading && <span className="skeleton mt-4" />}
+                {locations.length > 0 && !locationId && <span className="sr-only">{hi ? 'स्थान चुनें' : 'Choose a matching location'}</span>}
+                {forecast && <ForecastDays forecast={forecast} hi={hi} />}
+            </div>
         </div>
     );
 }

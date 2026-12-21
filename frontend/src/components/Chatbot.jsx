@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { FiMessageCircle, FiMic, FiSend, FiSquare, FiVolume2, FiX } from 'react-icons/fi';
+import { LuGlobe, LuMic, LuSend, LuSquare, LuVolume2, LuX, LuArrowUpRight } from 'react-icons/lu';
+import './Assistant.css';
 import { API_URL } from '../config';
 import useChatSpeech from './useChatSpeech';
 
@@ -26,12 +27,12 @@ const suggestedQuestions = [
     { label: 'Irrigation', question: 'How do I know when my crops need water?' },
 ];
 
-function savedLanguage() {
+function savedLanguage(fallback) {
     try {
         const saved = window.localStorage.getItem(languagePreference);
-        return Object.hasOwn(languages, saved) ? saved : defaultLanguage;
+        return Object.hasOwn(languages, saved) ? saved : fallback;
     } catch {
-        return defaultLanguage;
+        return fallback;
     }
 }
 
@@ -46,15 +47,24 @@ async function requestReply(payload, signal) {
     return { response, data };
 }
 
-function Chatbot({ prediction }) {
-    const [open, setOpen] = useState(false);
+function Chatbot({ prediction, language: uiLanguage, open, setOpen }) {
+    const hi = uiLanguage === 'hi';
+    const prompt = hi ? 'खेती के बारे में पूछें' : 'Ask a farming question';
+    const suggestions = hi ? [
+        { label:'फसल सुझाव', question:'इस मौसम में कौन सी फसल लगाऊँ?' },
+        { label:'मिट्टी की सेहत', question:'मैं अपनी मिट्टी की सेहत कैसे सुधार सकता हूँ?' },
+        { label:'सिंचाई', question:'कैसे पता करूँ कि मेरी फसल को पानी कब चाहिए?' },
+    ] : suggestedQuestions;
     const [message, setMessage] = useState('');
     const [messages, setMessages] = useState([greeting]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
-    const [language, setLanguage] = useState(savedLanguage);
+    const [language, setLanguage] = useState(() => savedLanguage(hi ? 'hi-IN' : defaultLanguage));
     const [readVoiceReplies, setReadVoiceReplies] = useState(true);
     const button = useRef(null);
+    useEffect(() => {
+        if (open) button.current = document.activeElement;
+    }, [open]);
     const dialog = useRef(null);
     const input = useRef(null);
     const log = useRef(null);
@@ -64,16 +74,17 @@ function Chatbot({ prediction }) {
     const speech = useChatSpeech();
     const listening = speech.phase !== 'idle';
     const micLabel = {
-        idle: 'Start voice input',
-        starting: 'Stop voice input',
-        listening: 'Stop voice input',
-        finishing: 'Cancel voice input',
+        idle: hi ? 'बोलना शुरू करें' : 'Start voice input',
+        starting: hi ? 'बोलना बंद करें' : 'Stop voice input',
+        listening: hi ? 'बोलना बंद करें' : 'Stop voice input',
+        finishing: hi ? 'रद्द करें' : 'Cancel voice input',
     }[speech.phase];
 
     useEffect(() => () => request.current?.abort(), []);
 
     useEffect(() => {
         if (!open) return;
+        dialog.current?.showModal();
         if (window.matchMedia('(pointer: fine)').matches) input.current?.focus();
         const viewport = window.visualViewport;
         const panel = dialog.current;
@@ -107,6 +118,7 @@ function Chatbot({ prediction }) {
     const close = () => {
         autoReply.current = null;
         speech.stopAll();
+        dialog.current?.close();
         setOpen(false);
         button.current?.focus();
     };
@@ -180,7 +192,7 @@ function Chatbot({ prediction }) {
         } catch (requestError) {
             if (!controller.signal.aborted) {
                 setError(requestError instanceof TypeError || requestError.name === 'TimeoutError'
-                    ? 'Could not reach the assistant. Try again.'
+                    ? (hi ? 'सहायक से संपर्क नहीं हो सका। दोबारा कोशिश करें।' : 'Could not reach the assistant. Try again.')
                     : requestError.message);
                 if (input.current && !input.current.value) voiceDraft.current = fromVoice;
                 setMessage((current) => current || question);
@@ -199,129 +211,89 @@ function Chatbot({ prediction }) {
         }
     };
 
-    return (
-        <>
-            <button type="button" ref={button} onClick={open ? close : () => setOpen(true)}
-                aria-label={open ? 'Close BhoomiSense assistant' : 'Open BhoomiSense assistant'}
-                aria-expanded={open} aria-controls={open ? 'assistant-dialog' : undefined}
-                className="fixed bottom-4 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-[#174b35] text-white shadow-lg hover:bg-emerald-900 sm:bottom-6 sm:right-6">
-                {open ? <FiX size={21} aria-hidden="true" /> : <FiMessageCircle size={21} aria-hidden="true" />}
-            </button>
 
-            {open && (
-                <section ref={dialog} id="assistant-dialog" role="dialog" aria-labelledby="assistant-title"
-                    onKeyDown={(event) => { if (event.key === 'Escape') close(); }}
-                    className="fixed bottom-[var(--assistant-bottom,5rem)] right-4 z-50 flex h-[min(35rem,var(--assistant-height,calc(100dvh-7rem)))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xl sm:right-6">
-                    <header className="flex items-center justify-between gap-3 bg-[#174b35] px-4 py-3 text-white">
-                        <h2 id="assistant-title" className="text-base font-semibold">BhoomiSense assistant</h2>
-                        <button type="button" onClick={close} aria-label="Close assistant" className="rounded-lg p-1.5 hover:bg-white/15">
-                            <FiX size={19} aria-hidden="true" />
-                        </button>
-                    </header>
+    if (!open) return null;
+    const info = listening ? {
+        starting:hi?'माइक्रोफ़ोन शुरू हो रहा है…':'Starting microphone…',
+        listening:hi?'सुन रहे हैं…':'Listening…',
+        finishing:hi?'लिख रहे हैं…':'Finishing transcript…',
+    }[speech.phase] : speech.status || (speech.canListen
+        ? (hi ? 'आपका ब्राउज़र आवाज़ संसाधित कर सकता है। भेजने से पहले लिखे हुए सवाल को जाँचें।'
+            : 'Your browser may process microphone audio. You can edit the transcript before sending.')
+        : (hi ? 'इस ब्राउज़र में आवाज़ से पूछना उपलब्ध नहीं है। सवाल टाइप करें।'
+            : 'Voice input is unavailable in this browser. You can type your question.'));
 
-                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-stone-200 bg-white px-4 py-2 text-xs text-slate-700">
-                        <label className="flex items-center gap-2">
-                            <span>Language</span>
-                            <select aria-label="Assistant language" value={language} onChange={changeLanguage} disabled={listening || loading}
-                                className="max-w-36 rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm text-slate-900 disabled:opacity-55">
-                                {Object.entries(languages).map(([value, label]) => (
-                                    <option key={value} value={value} lang={value}>{label}</option>
-                                ))}
-                            </select>
-                        </label>
-                        {speech.canListen && speech.canSpeak && (
-                            <label className="flex items-center gap-1.5">
-                                <input type="checkbox" checked={readVoiceReplies} className="accent-emerald-900"
-                                    onChange={(event) => {
-                                        setReadVoiceReplies(event.target.checked);
-                                        if (!event.target.checked) autoReply.current = null;
-                                    }} />
-                                Read voice replies aloud
-                            </label>
-                        )}
-                    </div>
-
-                    <div ref={log} role="log" aria-label="Conversation" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-stone-50 p-4 text-sm">
-                        {messages.map(({ role, content, language: messageLanguage }, index) => (
-                            <div key={index} className={`max-w-[88%] rounded-xl px-3 py-2.5 leading-relaxed ${role === 'user'
-                                ? 'self-end bg-[#174b35] text-white'
-                                : 'self-start border border-stone-200 bg-white text-slate-800'}`}>
-                                <p className="whitespace-pre-wrap break-words">
-                                    <span className="sr-only">{role === 'user' ? 'You ' : 'Assistant '}</span>
-                                    <span lang={messageLanguage}>{content}</span>
-                                </p>
-                                {role === 'assistant' && index > 0 && speech.canSpeak && (
-                                    <button type="button" disabled={listening}
-                                        aria-label={speech.speaking === index ? 'Stop reading answer' : 'Read answer aloud'}
-                                        onClick={() => speech.speaking === index
-                                            ? speech.stopSpeaking()
-                                            : speech.speak(content, messageLanguage, index)}
-                                        className="mt-2 flex min-h-9 items-center gap-1.5 rounded-lg border border-stone-200 px-2 text-xs font-medium text-emerald-900 hover:bg-emerald-50 disabled:opacity-50">
-                                        {speech.speaking === index
-                                            ? <><FiSquare aria-hidden="true" /> Stop</>
-                                            : <><FiVolume2 aria-hidden="true" /> Listen</>}
-                                    </button>
-                                )}
-                            </div>
-                        ))}
-                        {messages.length === 1 && (
-                            <div className="flex flex-wrap gap-2" aria-label="Example questions" role="group">
-                                {suggestedQuestions.map(({ label, question }) => (
-                                    <button key={label} type="button" className="rounded-full border border-emerald-800/30 bg-white px-3 py-1.5 text-xs font-medium text-emerald-900 hover:bg-emerald-50"
-                                        onClick={() => {
-                                            voiceDraft.current = false;
-                                            speech.clearStatus();
-                                            setMessage(question);
-                                            if (window.matchMedia('(pointer: fine)').matches) input.current?.focus();
-                                        }}>
-                                        {label}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                        {loading && <p className="text-xs text-slate-600">Getting a reply…</p>}
-                        {error && <p role="alert" className="text-xs text-red-800">{error}</p>}
-                    </div>
-
-                    <form onSubmit={send} className="border-t border-stone-200 bg-white p-3">
-                        <div className="flex items-end gap-2">
-                            <label className="min-w-0 flex-1">
-                                <span className="sr-only">Ask a farming question</span>
-                                <textarea rows={2} ref={input} value={message} maxLength={maxQuestionLength}
-                                    onChange={(event) => {
-                                        if (!event.target.value.trim()) voiceDraft.current = false;
-                                        setMessage(event.target.value);
-                                    }}
-                                    onKeyDown={handleInputKeydown} placeholder="Ask a farming question"
-                                    className="block w-full resize-none rounded-xl border border-stone-300 p-2.5 text-sm text-slate-900 focus:border-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-800/20" />
-                            </label>
-                            {speech.canListen && (
-                                <button type="button" onClick={toggleMicrophone} disabled={loading}
-                                    aria-label={micLabel} title={micLabel}
-                                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-900/30 disabled:opacity-50 ${listening
-                                        ? 'bg-emerald-100 text-emerald-950' : 'bg-white text-emerald-900 hover:bg-emerald-50'}`}>
-                                    {listening ? <FiSquare size={15} aria-hidden="true" /> : <FiMic size={17} aria-hidden="true" />}
-                                </button>
-                            )}
-                            <button type="submit" disabled={listening || loading || !message.trim()} aria-label="Send message"
-                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#174b35] text-white hover:bg-emerald-900 disabled:opacity-55">
-                                <FiSend size={16} aria-hidden="true" />
-                            </button>
-                        </div>
-                        <p role="status" className="mt-2 text-xs text-slate-600">
-                            {listening ? {
-                                starting: 'Starting microphone…',
-                                listening: 'Listening…',
-                                finishing: 'Finishing transcript…',
-                            }[speech.phase] : speech.status || (speech.canListen
-                                ? 'Your browser may process microphone audio. You can edit the transcript before sending.'
-                                : 'Voice input is unavailable in this browser. You can type your question.')}
-                        </p>
-                    </form>
-                </section>
-            )}
-        </>
-    );
+    return <dialog ref={dialog} id="assistant-dialog" aria-labelledby="assistant-title"
+        onCancel={event=>{event.preventDefault(); close();}}>
+        <header>
+            <img src="/sprout.svg" alt="" width="42" height="42" />
+            <h2 id="assistant-title">{hi?'BhoomiSense सहायक':'BhoomiSense assistant'}</h2>
+            <button type="button" onClick={close} aria-label={hi?'सहायक बंद करें':'Close assistant'}><LuX/></button>
+        </header>
+        <div className="voice-settings">
+            <label>
+                <LuGlobe aria-hidden="true"/>
+                <select aria-label={hi?'सहायक की भाषा':'Assistant language'} value={language} onChange={changeLanguage} disabled={listening || loading}>
+                    {Object.entries(languages).map(([value,label]) => <option key={value} value={value} lang={value}>{label}</option>)}
+                </select>
+            </label>
+            {speech.canListen && speech.canSpeak && <label>
+                <input type="checkbox" checked={readVoiceReplies} onChange={event => {
+                    setReadVoiceReplies(event.target.checked);
+                    if (!event.target.checked) autoReply.current = null;
+                }}/>
+                {hi?'बोले गए सवाल का जवाब सुनें':'Read voice replies aloud'}
+            </label>}
+        </div>
+        <div ref={log} role="log" aria-label={hi?'बातचीत':'Conversation'} tabIndex={0}>
+            {messages.map(({role, content, language: messageLanguage},index) => {
+                const speaking = speech.speaking === index;
+                const body = index === 0 && hi ? 'फसल, मिट्टी, खाद या सिंचाई के बारे में अपना सवाल पूछें।' : content;
+                return <div key={index} className={'bubble ' + role}>
+                    <p lang={messageLanguage}>
+                        <span className="sr-only">{role === 'user' ? (hi?'आप ':'You ') : (hi?'सहायक ':'Assistant ')}</span>
+                        <span>{role === 'assistant'
+                            ? body.split(/\*\*([^*\n]+)\*\*/g).map((part,i)=>i%2?<strong key={i}>{part}</strong>:part)
+                            : body}</span>
+                    </p>
+                    {role === 'assistant' && index > 0 && speech.canSpeak &&
+                        <button type="button" disabled={listening}
+                            aria-label={speaking ? (hi?'पढ़ना बंद करें':'Stop reading answer') : (hi?'जवाब सुनें':'Read answer aloud')}
+                            onClick={()=>speaking?speech.stopSpeaking():speech.speak(content,messageLanguage,index)}>
+                            {speaking ? <><LuSquare/>{hi?'रोकें':'Stop'}</> : <><LuVolume2/>{hi?'सुनें':'Listen'}</>}
+                        </button>}
+                </div>;
+            })}
+            {messages.length === 1 && <div className="assistant-starters" role="group" aria-label={hi?'उदाहरण':'Example questions'}>
+                {suggestions.map(({label,question}) =>
+                    <button key={label} type="button" onClick={()=>{
+                        voiceDraft.current = false;
+                        speech.clearStatus();
+                        setMessage(question);
+                        if (window.matchMedia('(pointer: fine)').matches) input.current?.focus();
+                    }}>{label}<LuArrowUpRight/></button>)}
+            </div>}
+            {loading && <p className="replying">{hi?'जवाब आ रहा है…':'Getting a reply…'}</p>}
+            {error && <p role="alert">{error}</p>}
+        </div>
+        <form onSubmit={send}>
+            <div>
+                <textarea aria-label={prompt} rows={2} ref={input} value={message} maxLength={maxQuestionLength}
+                    onChange={event=>{
+                        if (!event.target.value.trim()) voiceDraft.current = false;
+                        setMessage(event.target.value);
+                    }} onKeyDown={handleInputKeydown} placeholder={prompt}/>
+                {speech.canListen && <button type="button" onClick={toggleMicrophone} disabled={loading}
+                    aria-label={micLabel} title={micLabel} className="icon-button" aria-pressed={listening}>
+                    {listening ? <LuSquare/> : <LuMic/>}
+                </button>}
+                <button type="submit" disabled={listening || loading || !message.trim()} aria-label={hi?'संदेश भेजें':'Send message'} className="primary-button">
+                    <LuSend/>
+                </button>
+            </div>
+            <p role="status">{info}</p>
+        </form>
+    </dialog>;
 }
 
 export default memo(Chatbot);

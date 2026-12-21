@@ -1,11 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import Hero from './components/Hero';
-import LoginPage from './components/LoginPage';
+const Hero = lazy(() => import('./components/Hero'));
+import Landing from './components/Landing';
+import { Loading } from './components/Interface';
+import { usePreference } from './preferences';
 import { API_URL, WEATHER_API_KEY } from './config';
 import translations from './translations';
+import { freshnessWindow, needsReview, sensorMetrics } from './components/sensorMetrics';
 import { cropHealthValue } from './cropHealthCrops';
 
 const Chatbot = lazy(() => import('./components/Chatbot'));
+const LoginPage = lazy(() => import('./components/LoginPage'));
 const DashboardPage = lazy(() => import('./components/DashboardPage'));
 const NotificationPage = lazy(() => import('./components/NotificationPage'));
 const CropRecommendation = lazy(() => import('./components/CropRecommendation'));
@@ -35,11 +39,37 @@ function verifySession(token, signal) {
     });
 }
 
-function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage, onLogout, t }) {
-    const [page, setPage] = useState('dashboard');
+const routeNames = ['dashboard','sensors','recommendation','crop-health','notifications','weather','admin'];
+const tools = ['soil', 'sowing', 'mandi', 'roi'];
+
+function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage, theme, setTheme, onLogout, t, route }) {
+    const tool = tools.includes(route) ? route : '';
+    const page = tool ? 'recommendation' : routeNames.includes(route) && (route !== 'admin' || user.is_admin) ? route : 'dashboard';
+    const [chatOpen, setChatOpen] = useState(false);
+    const [chatUsed, setChatUsed] = useState(false);
+    const [plannerUsed, setPlannerUsed] = useState(page === 'recommendation');
+    const [refresh, setRefresh] = useState(0);
+    const monitoring = page === 'dashboard' || page === 'sensors';
+    const hi = language === 'hi';
+    const pageName = {
+        dashboard:t.heroTitle, sensors:hi?'सेंसर निगरानी':'Sensor monitoring', recommendation:t.cropRecommendation,
+        'crop-health':t.cropHealth, notifications:t.notifications, weather:t.weatherForecast, admin:hi?'एडमिन':'Admin',
+    }[page];
+    useEffect(() => {
+        document.title = pageName + ' | BhoomiSense';
+    }, [pageName]);
+    useEffect(() => {
+        if (page === 'recommendation') setPlannerUsed(true);
+        if (page === 'admin') setChatOpen(false);
+        if (!tool) {
+            window.scrollTo({ top:0, behavior:'instant' });
+            document.getElementById('workspace')?.focus({ preventScroll:true });
+        }
+    }, [page, tool]);
     const [sensorData, setSensorData] = useState(null);
     const [sensorHistory, setSensorHistory] = useState([]);
     const [sensorStatus, setSensorStatus] = useState('loading');
+    const [stale, setStale] = useState(false);
     const [sensorPrefill, setSensorPrefill] = useState(null);
     const [notifications, setNotifications] = useState([]);
     const [weather, setWeather] = useState(null);
@@ -47,8 +77,17 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
     const [cropHealthCrop, setCropHealthCrop] = useState('');
     const city = user.city?.trim() || '';
 
+    // Expire Quick fill even while the planner is open and sensor polling is paused.
+    const recordedAt = sensorHistory.at(-1)?.timestamp;
     useEffect(() => {
-        if (page !== 'dashboard') return;
+        const expiry = Date.parse(recordedAt) + freshnessWindow;
+        if (!Number.isFinite(expiry) || stale) return;
+        const timer = window.setTimeout(() => setStale(true), Math.max(0, expiry - Date.now()));
+        return () => window.clearTimeout(timer);
+    }, [recordedAt, stale]);
+
+    useEffect(() => {
+        if (!monitoring) return;
 
         const controller = new AbortController();
         let pending = false;
@@ -66,13 +105,17 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
                 const data = await response.json();
                 if (!Array.isArray(data.history) || !data.latest) throw new Error('Invalid sensor response');
                 if (controller.signal.aborted) return;
-                const latestTimestamp = data.history.at(-1)?.timestamp;
-                const snapshot = data.history.length === 0
-                    ? 'empty'
-                    : latestTimestamp && `${latestTimestamp}:${data.history.length}`;
-                if (!snapshot || snapshot !== previousSnapshot) {
-                    setSensorData(data.history.length ? data.latest : null);
-                    setSensorHistory(data.history);
+                if (typeof data.latest !== 'object' || data.history.some(row => !row || typeof row !== 'object')) throw new Error();
+                const history = data.history.slice(-50);
+                const snapshot = JSON.stringify([data.latest, history]);
+                setStale(history.length > 0 && needsReview(history.at(-1)));
+                if (snapshot !== previousSnapshot) {
+                    const clean = row => Object.fromEntries(sensorMetrics.map(({key}) =>
+                        [key, Number.isFinite(row[key]) ? row[key] : null]));
+                    setSensorData(history.length ? clean(data.latest) : null);
+                    setSensorHistory(history.map(row => ({...clean(row),
+                        timestamp:typeof row.timestamp === 'string' ? row.timestamp : undefined,
+                        time:typeof row.time === 'string' ? row.time : undefined})));
                     previousSnapshot = snapshot;
                 }
                 setSensorStatus(data.history.length ? 'ready' : 'empty');
@@ -91,7 +134,7 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
             window.clearInterval(interval);
             document.removeEventListener('visibilitychange', refreshSensors);
         };
-    }, [page]);
+    }, [monitoring, refresh]);
 
     useEffect(() => {
         if (!city || !WEATHER_API_KEY) return;
@@ -117,22 +160,28 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
     }, [city]);
 
     function navigate(nextPage) {
-        if (nextPage === page) return;
-        setSensorPrefill(null);
+        if (nextPage === 'assistant') {
+            setChatOpen(true);
+            setChatUsed(true);
+            return;
+        }
         if (nextPage === 'crop-health') setCropHealthCrop('');
-        setPage(nextPage);
+        if (nextPage === route) {
+            if (tools.includes(nextPage)) document.getElementById('tool-' + nextPage)?.scrollIntoView();
+            else window.scrollTo({ top:0, behavior:'instant' });
+        } else location.hash = nextPage;
     }
 
     function openCropHealth(crop) {
         setCropHealthCrop(cropHealthValue(crop));
-        setPage('crop-health');
+        location.hash = 'crop-health';
     }
 
     function openSensorRecommendation() {
         const month = new Date().getMonth();
         const season = month >= 5 && month <= 9 ? 'kharif' : (month >= 10 || month <= 1 ? 'rabi' : 'zaid');
-        setSensorPrefill({ ...(sensorStatus === 'ready' ? sensorData : null), season });
-        setPage('recommendation');
+        setSensorPrefill({ ...(sensorStatus === 'ready' && !stale ? sensorData : null), season });
+        navigate('recommendation');
     }
 
     function markNotificationsAsRead(id) {
@@ -141,31 +190,39 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
         )));
     }
 
+    const dashboard = <DashboardPage sensorData={sensorData} tankLevel={null} sensorHistory={sensorHistory}
+        sensorStatus={sensorStatus} handleAnalyze={openSensorRecommendation} setPage={navigate} t={t} language={language}
+        weather={weather} user={user} stale={stale} onRetry={() => {setSensorStatus('loading');setRefresh(n => n + 1);}} monitoringOnly={page === 'sensors'}
+        prediction={latestPrediction} />;
     const pages = {
         admin: user.is_admin && <AdminDashboard authToken={authToken} admin={admin}
             setAdmin={setAdmin} user={user} language={language} onLogout={onLogout} />,
-        dashboard: <DashboardPage sensorData={sensorData} tankLevel={null} sensorHistory={sensorHistory}
-            sensorStatus={sensorStatus} handleAnalyze={openSensorRecommendation} setPage={navigate} t={t} />,
-        notifications: <NotificationPage notifications={notifications} t={t}
+        dashboard, sensors: dashboard,
+        notifications: <NotificationPage notifications={notifications} t={t} language={language}
             onMarkAsRead={markNotificationsAsRead} onMarkAllAsRead={() => markNotificationsAsRead()} />,
-        recommendation: <CropRecommendation setPage={navigate} sensorPrefill={sensorPrefill}
-            city={city} weather={weather} t={t} onRecommendation={setLatestPrediction} onCropHealth={openCropHealth} />,
-        'crop-health': <CropHealthCheck initialCrop={cropHealthCrop} />,
-        weather: <WeatherForecast city={city} />,
+        'crop-health': <CropHealthCheck language={language} initialCrop={cropHealthCrop} />,
+        weather: <WeatherForecast city={city} language={language} />,
     };
-
     return (
         <div className="farm-app">
-            <Hero setPage={navigate} currentPage={page} onLogout={onLogout} userName={user.name} isAdmin={user.is_admin}
-                language={language} setLanguage={setLanguage} weather={weather} t={t} />
-            <main className="workspace-content">
-                <Suspense fallback={<p className="page-status" role="status">{t.loading}</p>}>
-                    {pages[page]}
-                </Suspense>
+            <a className="skip-main" href="#workspace" onClick={e => {e.preventDefault();document.getElementById('workspace')?.focus();}}>{hi?'मुख्य भाग पर जाएँ':'Skip to content'}</a>
+            <Hero setPage={navigate} currentPage={tool || page} pageName={pageName} onLogout={onLogout} user={user}
+                language={language} setLanguage={setLanguage} theme={theme} setTheme={setTheme} t={t} chatOpen={chatOpen} />
+            <main id="workspace" tabIndex="-1" className="workspace-content">
+                {page !== 'recommendation' && <div key={page} className="page-enter">
+                    <Suspense fallback={<Loading label={t.loading} />}>{pages[page]}</Suspense>
+                </div>}
+                {(plannerUsed || page === 'recommendation') && <div hidden={page !== 'recommendation'}>
+                    <Suspense fallback={<Loading label={t.loading} />}>
+                        <CropRecommendation setPage={navigate} sensorPrefill={sensorPrefill} language={language}
+                            sensorData={sensorStatus === 'ready' && !stale ? sensorData : null} tool={tool} active={page === 'recommendation'}
+                            city={city} weather={weather} t={t} onRecommendation={setLatestPrediction} onCropHealth={openCropHealth} />
+                    </Suspense>
+                </div>}
             </main>
-            {page !== 'admin' && (
-                <Suspense fallback={null}>
-                    <Chatbot prediction={latestPrediction} />
+            {page !== 'admin' && chatUsed && (
+                <Suspense fallback={<div className="chat-loading" role="status">{t.loading}</div>}>
+                    <Chatbot prediction={latestPrediction} language={language} open={chatOpen} setOpen={setChatOpen} />
                 </Suspense>
             )}
         </div>
@@ -177,8 +234,35 @@ export default function App() {
     const [isRestoring, setIsRestoring] = useState(Boolean(storedToken));
     const [session, setSession] = useState(null);
     const [admin, setAdmin] = useState(null);
-    const [language, setLanguage] = useState('en');
+    const [language, setLanguage] = usePreference('bhoomi-language', ['en','hi']);
+    const [theme, setTheme] = usePreference('bhoomi-theme', ['light','dark']);
+    const [route, setRoute] = useState(() => location.hash.slice(1));
+    const preferences = { language, setLanguage, theme, setTheme };
     const t = translations[language];
+
+    useEffect(() => {
+        const syncRoute = () => setRoute(location.hash.slice(1));
+        window.addEventListener('hashchange', syncRoute);
+        return () => window.removeEventListener('hashchange', syncRoute);
+    }, []);
+    useEffect(() => {
+        document.documentElement.dataset.theme = theme;
+    }, [theme]);
+    const isAuth = !['','home','features','how','faq'].includes(route);
+    useEffect(() => {
+        if (!session && isAuth) window.scrollTo({ top:0, behavior:'instant' });
+    }, [isAuth, session, route]);
+    useEffect(() => {
+        const privatePage = session || isAuth || isRestoring;
+        const name = route === 'register' ? t.createAccount : t.signIn;
+        document.querySelector('meta[name="robots"]').content = privatePage ? 'noindex,nofollow' : 'index,follow';
+        document.querySelector('meta[name="description"]').content = privatePage
+            ? (language === 'hi' ? 'अपना BhoomiSense खाता खोलें।' : 'Access your private BhoomiSense workspace.')
+            : (language === 'hi' ? 'मिट्टी, फसल स्वास्थ्य, मंडी भाव और मौसम के साथ खेती की योजना बनाएँ।'
+                : 'Choose crops suited to your soil, check crop health and plan your growing season with local weather and mandi prices.');
+        if (!session) document.title = isAuth ? name + ' | BhoomiSense'
+            : (language === 'hi' ? 'BhoomiSense | खेती की योजना और खेत की जानकारी' : 'BhoomiSense | Crop planning and field insights');
+    }, [session, isAuth, isRestoring, route, t, language]);
 
     useEffect(() => {
         document.documentElement.lang = language;
@@ -242,11 +326,15 @@ export default function App() {
         } catch {
             // Sign-in still works when the browser blocks persistent storage.
         }
+        history.replaceState(null, '', '#dashboard');
+        setRoute('dashboard');
         setSession({ user, token });
         handleAdmin(data);
     }
 
     const handleLogout = useCallback(() => {
+        history.replaceState(null, '', '#signin');
+        setRoute('signin');
         try {
             if (readStoredToken() === session?.token) clearStoredSession();
         } catch {
@@ -295,8 +383,11 @@ export default function App() {
         return () => window.removeEventListener('storage', onStorage);
     }, [session]);
 
-    if (isRestoring) return <main className="page-status" role="status">{t.loading}</main>;
-    if (!session) return <LoginPage onLogin={handleLogin} t={t} language={language} setLanguage={setLanguage} />;
-    return <FarmWorkspace user={session.user} authToken={session.token} admin={admin} setAdmin={handleAdmin}
-        language={language} setLanguage={setLanguage} onLogout={handleLogout} t={t} />;
+    if (isRestoring) return <main><Loading label={t.loading} /></main>;
+    if (!session && !isAuth) return <Landing {...preferences} />;
+    if (!session) return <Suspense fallback={<Loading label={t.loading} />}>
+        <LoginPage key={route} onLogin={handleLogin} t={t} {...preferences} register={route === 'register'} />
+    </Suspense>;
+    return <Suspense fallback={<Loading label={t.loading} />}><FarmWorkspace route={route} theme={theme} setTheme={setTheme} user={session.user} authToken={session.token} admin={admin} setAdmin={handleAdmin}
+        language={language} setLanguage={setLanguage} onLogout={handleLogout} t={t} /></Suspense>;
 }

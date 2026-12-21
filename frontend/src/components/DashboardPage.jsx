@@ -1,45 +1,75 @@
 import { lazy, Suspense } from 'react';
+import { LuArrowRight, LuArrowUpRight, LuBell, LuCalendarDays, LuCloudSun, LuMessagesSquare, LuRadio, LuScanLine, LuScanText, LuSprout } from 'react-icons/lu';
 import SensorOverview from './SensorOverview';
 import RainwaterTank from './RainwaterTank';
 import RecentActivity from './RecentActivity';
-import CropRecommendationCard from './CropRecommendationCard';
-import QuickActions from './QuickActions';
+import { Loading, PageHeading } from './Interface';
+import './Dashboard.css';
 
 const DetailedSensorChart = lazy(() => import('./DetailedSensorChart'));
 
-function DashboardPage({ sensorData, tankLevel, sensorHistory = [], sensorStatus, handleAnalyze, setPage, t }) {
-    const soilReady = sensorStatus === 'ready'
-        && ['nitrogen', 'phosphorus', 'potassium', 'ph', 'temperature'].every((key) => Number.isFinite(sensorData?.[key]));
+export default function DashboardPage({ sensorData, tankLevel, sensorHistory = [], sensorStatus, handleAnalyze, setPage, t,
+    language, weather, user, onRetry, monitoringOnly, prediction, stale }) {
+    const hi = language === 'hi';
+    const soilReady = sensorStatus === 'ready' && !stale
+        && ['nitrogen', 'phosphorus', 'potassium', 'ph', 'temperature'].every(key => Number.isFinite(sensorData?.[key]));
     const latest = sensorHistory.at(-1);
-
-    return (
-        <div className="space-y-5">
-            <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
-                <SensorOverview sensorData={sensorData} sensorStatus={sensorStatus} t={t} />
-                <aside className="min-w-0 space-y-5">
-                    <CropRecommendationCard handleAnalyze={handleAnalyze} soilReady={soilReady} t={t} />
-                    <QuickActions setPage={setPage} t={t} />
-                </aside>
-            </div>
-
-            <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
-                {latest ? (
-                    <Suspense fallback={<section className="rounded-2xl border border-stone-200 bg-white p-5 text-sm text-slate-600" role="status">{t.loading}</section>}>
-                        <DetailedSensorChart data={sensorHistory} t={t} />
-                    </Suspense>
-                ) : (
-                    <section className="min-w-0 rounded-2xl border border-stone-200 bg-white p-5">
-                        <h2 className="text-lg font-semibold text-slate-900">{t.detailedSensorData}</h2>
-                        <p className="mt-2 text-sm text-slate-600">{t.emptyHistory || 'Sensor history appears here after the first reading.'}</p>
-                    </section>
-                )}
-                <aside className="space-y-5">
-                    <RainwaterTank level={tankLevel} t={t} />
-                    <RecentActivity latest={latest} t={t} />
-                </aside>
-            </div>
+    const date = new Intl.DateTimeFormat(hi?'hi-IN':'en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'}).format(new Date());
+    const shortcuts = [
+        ['soil', LuScanText, hi?'मृदा कार्ड स्कैन':'Scan soil card'],
+        ['crop-health', LuScanLine, hi?'पत्ती की जाँच':'Check a leaf'],
+        ['weather', LuCloudSun, t.weatherForecast],
+        ['assistant', LuMessagesSquare, hi?'सहायक से पूछें':'Ask the assistant'],
+    ];
+    return <div className="field-overview">
+        <PageHeading title={monitoringOnly ? (hi?'सेंसर निगरानी':'Sensor monitoring') : t.heroTitle}
+            description={monitoringOnly ? (hi?'साझा ESP32 फ़ीड के अंतिम 50 रिकॉर्ड तक। अपने खेत में प्रयोग से पहले स्रोत जाँचें।':'Up to 50 readings from the shared ESP32 feed. Check the source before using them for your field.') : null}>
+            <span className="dash-date"><LuCalendarDays />{date}</span>
+        </PageHeading>
+        {!monitoringOnly && <>
+            <section className="field-banner">
+                <div>
+                    <p>{t.welcome}, {user.name.split(' ')[0]}</p>
+                    <h2>{hi?'अगली फसल की योजना बनाएँ':'Plan your next crop'}</h2>
+                    <button className="primary-button" type="button" onClick={handleAnalyze}>
+                        {soilReady ? (hi?'सेंसर के मान भरें':'Use sensor readings') : t.getRecommendation}<LuArrowRight/>
+                    </button>
+                </div>
+                <button className="weather-jump" onClick={()=>setPage('weather')}>
+                    <LuCloudSun/>
+                    <span>{Number.isFinite(weather?.main?.temp) ? Math.round(weather.main.temp)+'°C · ' : ''}{weather?.name || user.city || t.weather}</span>
+                    <LuArrowUpRight size={16}/>
+                </button>
+            </section>
+            <nav className="fast-lanes" aria-label={t.quickActions}>
+                {shortcuts.map(shortcut => {
+                    const [page,Icon,name] = shortcut;
+                    return <button key={page} type="button" onClick={()=>setPage(page)}>
+                        <span><Icon /></span>{name}<LuArrowUpRight aria-hidden="true"/>
+                    </button>;
+                })}
+            </nav>
+        </>}
+        <SensorOverview sensorData={sensorData} sensorStatus={sensorStatus} t={t} latest={latest}
+            onRetry={onRetry} hi={hi} setPage={setPage} monitoringOnly={monitoringOnly} stale={stale} />
+        <div className="dashboard-bottom">
+            {latest ? <Suspense fallback={<Loading label={t.loading} />}>
+                <DetailedSensorChart data={sensorHistory} t={t} hi={hi}/>
+            </Suspense> : <section className="panel" id="sensor-trends" tabIndex={-1}>
+                <h2 className="section-title">{t.detailedSensorData}</h2>
+                <div className="empty-history"><LuRadio size={30}/><p>{t.emptyHistory}</p></div>
+            </section>}
+            <aside>
+                {prediction?.recommended_crop && <section className="panel last-crop">
+                    <p className="eyebrow"><LuSprout size={17}/>{hi?'पिछला सुझाव':'Last recommendation'}</p>
+                    <h2>{prediction.recommended_crop}</h2>
+                    <button onClick={()=>setPage('recommendation')}>{t.viewDetails} <LuArrowRight/></button>
+                </section>}
+                {monitoringOnly && <button className="primary-button" onClick={handleAnalyze}>{t.getRecommendation}<LuArrowRight/></button>}
+                <RecentActivity latest={latest} t={t} hi={hi} />
+                <RainwaterTank level={tankLevel} t={t} />
+                <button className="outline-button" onClick={()=>setPage('notifications')}><LuBell/>{t.viewNotifications}</button>
+            </aside>
         </div>
-    );
+    </div>;
 }
-
-export default DashboardPage;

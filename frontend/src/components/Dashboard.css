@@ -1,0 +1,79 @@
+.field-overview{display:grid;gap:var(--gap);grid-template-columns:minmax(0,1fr)}
+.field-overview .page-heading{margin:0}
+.dash-date,.weather-jump,.fast-lanes button,.last-crop button{display:flex;align-items:center;gap:.6rem;font-size:.875rem;font-weight:600}
+.dash-date{color:var(--muted);font-weight:500}
+.field-banner{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;padding:clamp(1.5rem,2.55vw,2.75rem);border-radius:var(--radius-lg);background:linear-gradient(90deg,#092d21ec,#0c281a8c 44%,#0a190826 90%),var(--field-image) center 32%/cover;color:white}
+.field-banner>div{min-width:0;overflow-wrap:anywhere}
+.field-banner p{font-weight:540;font-size:.96rem;color:#effadf}
+.field-banner h2{font-size:clamp(1.8rem,2.8vw,3.05rem);font-weight:700;letter-spacing:-.04em;color:white;margin:.33rem 0 1.4rem}
+.field-banner .primary-button{background:var(--accent);color:#103c2a;border-radius:3rem;padding:.8rem 1.25rem}
+.field-banner .primary-button:hover:not(:disabled){background:#e7ffc3}
+.weather-jump{background:#102e25cf;border-radius:999px;padding:.76rem 1.05rem;border:1px solid #ffffff60;max-width:32%;font-size:.88rem}
+.weather-jump span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.weather-jump svg:first-child{font-size:1.24rem;color:#ffda8d}
+.fast-lanes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}
+.fast-lanes button{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1rem;gap:.74rem;font-size:.875rem;text-align:left;line-height:1.4}
+.fast-lanes button:hover{background:var(--soft);border-color:var(--border)}
+.fast-lanes button>svg{margin-left:auto;color:var(--muted);flex-shrink:0}
+.fast-lanes button span{display:grid;place-items:center;width:2.5rem;height:2.5rem;flex:none;border-radius:.7rem;background:var(--tint);color:var(--green);font-size:1.3rem}
+.fast-lanes button:nth-child(2) span{background:var(--warn-bg);color:var(--warn)}
+.fast-lanes button:nth-child(3) span{background:var(--sky-bg);color:var(--sky)}
+.fast-lanes button:last-child span{background:#f0e9fb;color:#623f96}
+.dashboard-bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(15rem,27%);gap:var(--gap);align-items:start}
+.dashboard-bottom aside,.empty-history{display:grid;gap:var(--gap)}
+.empty-history{min-height:13rem;place-items:center;text-align:center;align-content:center;color:var(--muted);font-size:.92rem}
+.last-crop h2{font-size:1.6rem;margin:.65rem 0;text-transform:capitalize}
+.last-crop button{color:var(--green)}
+@media(max-width:1250px){.fast-lanes button>svg{display:none}.fast-lanes button{padding:.88rem;gap:.6rem;font-size:.82rem}}
+@media(max-width:1060px){.dashboard-bottom{grid-template-columns:1fr}.dashboard-bottom aside{grid-template-columns:1fr 1fr}.fast-lanes{gap:.65rem}}
+@media(max-width:790px){.fast-lanes{grid-template-columns:1fr 1fr}.fast-lanes button>svg{display:block}.fast-lanes button{padding:.85rem}}
+@media(max-width:590px){
+    .dash-date{font-size:.77rem}
+    .field-overview .page-heading{gap:.38rem}
+    .field-overview .page-heading h1{width:100%}
+    .field-banner{padding:1.25rem;align-items:flex-start;flex-direction:column;gap:.85rem;background-position:center}
+    .field-banner h2{font-size:1.75rem;margin:.32rem 0 1rem}
+    .field-banner .weather-jump{padding:0;background:none;border:none;max-width:100%;font-size:.8rem;text-shadow:0 1px 4px #000;min-height:2rem}
+    .fast-lanes button>svg{display:none}
+    .fast-lanes button{font-size:.8rem;padding:.65rem .54rem;gap:.45rem}
+    .fast-lanes button span{width:2.15rem;height:2.15rem;font-size:1.1rem}
+    .dashboard-bottom aside{grid-template-columns:1fr}
+}
+.sensor-head,.sensor-head p,.sensor-grid dt,.metric-choice,.sensor-note h2{display:flex;align-items:center;gap:.5rem}
+.sensor-head{justify-content:space-between}
+.sensor-head p,.sensor-block [role=status],.sensor-note p,.sensor-note time{font-size:.83rem;color:var(--muted);margin-top:.38rem}
+.sensor-head p{flex-wrap:wrap;gap:.25rem}
+.sensor-head p svg{margin-right:.14rem}
+.sensor-head button,.metric-choice{color:var(--green);font-size:.81rem;padding:.65rem .88rem}
+.sensor-block [role=status]:not(:empty){padding:.75rem .9rem;background:var(--soft);border-radius:var(--radius-sm);margin-top:1rem}
+.sensor-block .sensor-caution[role=status]:not(:empty){background:var(--warn-bg);color:var(--warn)}
+.sensor-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem;margin-top:1.25rem}
+.sensor-grid dl{display:contents}
+.sensor-grid dl>div,.sensor-grid button{border:1px solid var(--line);border-radius:var(--radius-sm);padding:clamp(.8rem,1.3vw,1.1rem);background:var(--paper)}
+.sensor-grid dl>div{display:flex;flex-direction:column;justify-content:space-between}
+.sensor-grid dt,.sensor-grid small{color:var(--muted);font:550 .82rem/1.35 var(--font)}
+.sensor-grid dt svg{font-size:1.12rem;flex:none}
+.sensor-grid dd{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem;font:700 1.52rem/1.2 var(--heading);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin-top:.72rem}
+.sensor-grid dd .skeleton{width:34%}
+.sensor-grid button{display:flex;align-items:center;justify-content:center;gap:.65rem;flex-wrap:wrap;background:var(--tint);color:var(--green);font-size:.92rem;font-weight:650;border:1px solid transparent}
+.sensor-grid button:hover{border-color:currentColor}
+.sensor-note h2 svg{color:var(--green)}
+.sensor-note meter{width:100%}
+#sensor-trends select{min-height:2.75rem}
+.metric-choice{border-radius:999px;min-height:2.58rem;border:1px solid var(--border);color:var(--muted);font-weight:550}
+.metric-choice:hover{background:var(--soft)}
+.metric-choice[aria-pressed=true]{border-color:var(--green);background:var(--tint);color:var(--green)}
+#sensor-trends .recharts-wrapper{animation:enter var(--motion) var(--ease)}
+#sensor-trends dd{display:flex;flex-wrap:wrap;gap:.2rem .75rem}
+#sensor-trends dd span{margin:0}
+@media(max-width:1150px){.sensor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:590px){
+    .sensor-grid{gap:.6rem;margin-top:1rem}
+    .sensor-grid dl>div,.sensor-grid button{padding:.75rem .58rem}
+    .sensor-grid dt,.sensor-grid button{font-size:.76rem;gap:.3rem;overflow-wrap:anywhere}
+    .sensor-grid dd{font-size:1.31rem}
+    .sensor-grid small{font-size:.72rem}
+    .sensor-head button{padding:.65rem .55rem}
+    .sensor-head p{font-size:.76rem}
+    #sensor-trends select{font-size:.89rem}
+}

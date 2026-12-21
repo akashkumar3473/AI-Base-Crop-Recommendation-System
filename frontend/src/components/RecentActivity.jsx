@@ -1,20 +1,14 @@
-const formatTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+import { LuHistory } from 'react-icons/lu';
 
-function RecentActivity({ latest, t }) {
+export default function RecentActivity({ latest, t, hi }) {
     const timestamp = Date.parse(latest?.timestamp);
-    const time = Number.isFinite(timestamp) ? formatTime.format(timestamp) : latest?.time;
-
-    return (
-        <section className="rounded-2xl border border-stone-200 bg-white p-5">
-            <h2 className="text-lg font-semibold text-slate-900">{t.recentActivity}</h2>
-            {latest ? (
-                <>
-                    <p className="mt-2 text-sm text-slate-700">{t.dataUpdated}</p>
-                    {time && <time dateTime={latest.timestamp} className="text-xs text-slate-600">{time}</time>}
-                </>
-            ) : <p className="mt-2 text-sm text-slate-600">{t.emptyActivity || 'No sensor activity recorded.'}</p>}
-        </section>
-    );
+    const dated = Number.isFinite(timestamp);
+    const time = dated ? new Date(timestamp).toLocaleString(hi ? 'hi-IN' : 'en-IN', { dateStyle:'medium', timeStyle:'short' }) : latest?.time;
+    return <section className="panel sensor-note">
+        <h2 className="section-title"><LuHistory/>{t.recentActivity}</h2>
+        {latest ? <>
+            <p>{t.dataUpdated}</p>
+            {time && <time dateTime={dated ? latest.timestamp : undefined}>{time}</time>}
+        </> : <p>{t.emptyActivity || 'No sensor activity recorded.'}</p>}
+    </section>;
 }
-
-export default RecentActivity;

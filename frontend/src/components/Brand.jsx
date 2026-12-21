@@ -1,10 +1,8 @@
-import { LuSprout } from 'react-icons/lu';
-
-export default function Brand() {
+export default function Brand({ compact = false }) {
     return (
         <span className="brand">
-            <span className="brand-mark" aria-hidden="true"><LuSprout /></span>
-            BhoomiSense
+            <img className="brand-mark" src="/sprout.svg" width="40" height="40" alt="" />
+            {!compact && 'BhoomiSense'}
         </span>
     );
 }

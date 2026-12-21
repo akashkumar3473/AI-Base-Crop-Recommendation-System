@@ -1,66 +1,106 @@
-import { FiBell, FiCamera, FiCloud, FiGrid, FiLogOut, FiShield, FiUser } from 'react-icons/fi';
-import { LuSprout } from 'react-icons/lu';
+import { useEffect, useRef, useState } from 'react';
+import {
+    LuBell, LuCalendarDays, LuChevronRight, LuCloudSun, LuEllipsis, LuLayoutDashboard, LuLogOut, LuMapPin,
+    LuMessagesSquare, LuPanelLeftOpen, LuPanelLeftClose, LuRadio, LuScanLine, LuScanText, LuShieldCheck, LuSprout,
+    LuStore, LuTrendingUp, LuX,
+} from 'react-icons/lu';
 import Brand from './Brand';
+import { Preferences } from './Interface';
+import './Workspace.css';
 
-export default function Hero({ setPage, currentPage, onLogout, userName, isAdmin, language, setLanguage, weather, t }) {
-    const navLinks = [
-        { label: t.dashboard, page: 'dashboard', Icon: FiGrid },
-        { label: t.cropRecommendation, page: 'recommendation', Icon: LuSprout },
-        { label: t.cropHealth || 'Crop health', page: 'crop-health', Icon: FiCamera },
-        { label: t.weather, page: 'weather', Icon: FiCloud },
-        { label: t.notifications, page: 'notifications', Icon: FiBell },
-        ...(isAdmin ? [{ label: language === 'hi' ? 'एडमिन' : 'Admin', page: 'admin', Icon: FiShield }] : []),
+function MoreMenu({ children, close, label, closeLabel }) {
+    const ref = useRef(null);
+    useEffect(() => {
+        const dialog = ref.current;
+        dialog.showModal();
+        return () => dialog.close();
+    }, []);
+    return <dialog className="more-sheet" ref={ref} onCancel={close} aria-labelledby="more-title"
+        onClick={e => {if(e.target === ref.current) close()}}>
+        <div>
+            <div className="sheet-heading"><h2 id="more-title">{label}</h2>
+                <button className="icon-button" type="button" onClick={close} aria-label={closeLabel}><LuX/></button>
+            </div>
+            {children}
+        </div>
+    </dialog>;
+}
+
+export default function Hero({ setPage, currentPage, pageName, user, onLogout, t, chatOpen, ...prefs }) {
+    const hi = prefs.language === 'hi';
+    const [collapsed, setCollapsed] = useState(() => matchMedia('(max-width: 1050px)').matches);
+    const [more,setMore] = useState(false);
+    const primary = [
+        ['dashboard', LuLayoutDashboard, t.dashboard, hi?'होम':'Home'],
+        ['recommendation', LuSprout, hi?'फसल की सिफारिश':'Crop recommendation',hi?'फसलें':'Crops'],
+        ['crop-health', LuScanLine, t.cropHealth,hi?'जाँच':'Health'],
+        ['sensors', LuRadio, hi?'सेंसर निगरानी':'Sensor monitoring'],
+        ['weather', LuCloudSun, t.weatherForecast],
     ];
-    return (
-        <>
-            <header className={isAdmin ? 'site-header owner-header' : 'site-header'}>
-                <div className="header-inner">
-                    <button className="brand-button" type="button" onClick={() => setPage('dashboard')}>
-                        <Brand />
-                    </button>
-                    <nav className="site-nav" aria-label={t.primaryNavigation}>
-                        {navLinks.map((link) => {
-                            const { label, page, Icon: NavIcon } = link;
-                            return (
-                                <button type="button" key={page} onClick={() => setPage(page)}
-                                    aria-current={currentPage === page ? 'page' : undefined}>
-                                    <NavIcon aria-hidden="true" />
-                                    {isAdmin && page === 'recommendation' && language !== 'hi' ? (
-                                        <>
-                                            <span className="owner-long-label">{label}</span>
-                                            <span className="owner-short-label">Find crops</span>
-                                        </>
-                                    ) : label}
-                                </button>
-                            );
-                        })}
-                    </nav>
-                    <div className="header-controls">
-                        <select value={language} aria-label={t.language} onChange={(event) => setLanguage(event.target.value)}>
-                            <option value="en">EN</option>
-                            <option value="hi">हिं</option>
-                        </select>
-                        <button type="button" className="logout-button" aria-label={t.logout} title={t.logout} onClick={onLogout}>
-                            <FiLogOut aria-hidden="true" />
-                        </button>
-                    </div>
+    const planning = [
+        ['soil', LuScanText, hi?'मृदा स्वास्थ्य कार्ड':'Soil card scanner'],
+        ['sowing', LuCalendarDays, hi?'बुवाई योजना':'Sowing planner'],
+        ['mandi', LuStore, hi?'मंडी भाव':'Mandi prices'],
+        ['roi', LuTrendingUp, hi?'लाभ और लागत':'Profit & ROI'],
+    ];
+    const admin = ['admin',LuShieldCheck,hi?'एडमिन':'Admin'];
+    const chat = ['assistant', LuMessagesSquare, hi?'खेती सहायक':'AI assistant',hi?'सहायक':'Ask AI'];
+    const mobile = [...primary.slice(0,3), ...(currentPage==='admin'?[primary[4]]:[chat])];
+    const label = hi?'और विकल्प':'More';
+    const toggle = collapsed ? (hi?'मेन्यू खोलें':'Expand sidebar') : (hi?'मेन्यू समेटें':'Collapse sidebar');
+    const logout = <button type="button" aria-label={t.logout} title={t.logout} className="logout-button" onClick={onLogout}><LuLogOut /></button>;
+    const account = <div className="rail-account">
+        <span aria-hidden="true">{Array.from(user.name.trim())[0]?.toUpperCase()}</span>
+        <div><strong>{user.name}</strong><small>{user.city}</small></div>{logout}
+    </div>;
+
+    function item(entry, compact = false) {
+        const [id,Icon,name,short] = entry;
+        const selected = id === currentPage;
+        return <button key={id} type="button" className="nav-entry" title={name} aria-label={compact && short ? short : name}
+            aria-current={selected?'page':undefined} aria-expanded={id==='assistant'?chatOpen:undefined}
+            onClick={() => {setMore(false); setPage(id);}}>
+            <Icon aria-hidden="true" /><span>{compact && short ? short : name}</span>
+        </button>;
+    }
+    return <>
+        <aside className={'app-rail' + (collapsed ? ' is-small' : '')}>
+            <a href="#dashboard" aria-label="BhoomiSense" className="rail-brand"><Brand compact={collapsed}/></a>
+            <nav aria-label={t.primaryNavigation}>
+                <p>{hi?'मेरा खेत':'Workspace'}</p>
+                {primary.map(entry=>item(entry))}
+                <p>{hi?'योजना':'Planning tools'}</p>
+                {planning.map(entry=>item(entry))}
+                <div className="rail-extra">
+                    {currentPage !== 'admin' && item(chat)}
+                    {user.is_admin && item(admin)}
                 </div>
-            </header>
-            {currentPage === 'dashboard' && (
-                <section className="workspace-hero">
-                    <div>
-                        {userName && <p className="hero-greeting"><FiUser aria-hidden="true" /> {t.welcome}, {userName}</p>}
-                        <h1>{t.heroTitle}</h1>
-                        <p className="hero-description">{t.heroSubtitle}</p>
-                    </div>
-                    {Number.isFinite(weather?.main?.temp) && weather.name && (
-                        <button className="hero-weather" type="button" onClick={() => setPage('weather')}>
-                            <FiCloud aria-hidden="true" />
-                            <span><strong>{Math.round(weather.main.temp)}°C</strong> {weather.name}</span>
-                        </button>
-                    )}
-                </section>
-            )}
-        </>
-    );
+            </nav>
+            {account}
+        </aside>
+        <header className="app-bar">
+            <button type="button" className="icon-button rail-toggle" aria-label={toggle} title={toggle}
+                onClick={() => setCollapsed(!collapsed)}>{collapsed ? <LuPanelLeftOpen/> : <LuPanelLeftClose/>}</button>
+            <a href="#dashboard" className="bar-logo"><Brand /></a>
+            <span className="bar-crumb"><LuChevronRight />{pageName}</span>
+            <div className="bar-actions">
+                {user.city && <span className="bar-location"><LuMapPin size={17}/><span>{user.city}</span></span>}
+                <Preferences {...prefs}/>
+                <button type="button" className="icon-button" aria-label={t.notifications} title={t.notifications}
+                    aria-current={currentPage==='notifications'?'page':undefined}
+                    onClick={()=>setPage('notifications')}><LuBell /></button>
+            </div>
+        </header>
+        <nav className="bottom-nav" aria-label={t.primaryNavigation}>
+            {mobile.map(entry=>item(entry,true))}
+            <button type="button" className="nav-entry" aria-haspopup="dialog" onClick={()=>setMore(true)}
+                aria-current={mobile.some(([id])=>id===currentPage)?undefined:'page'}><LuEllipsis /><span>{label}</span></button>
+        </nav>
+        {more && <MoreMenu label={label} closeLabel={hi?'बंद करें':'Close'} close={()=>setMore(false)}>
+            <div className="more-grid">
+                {[...primary.slice(3),...planning,...(user.is_admin?[admin]:[])].map(entry=>item(entry))}
+            </div>
+            {account}
+        </MoreMenu>}
+    </>;
 }

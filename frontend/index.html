@@ -2,14 +2,40 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/bhoomisense-icon.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#174b35" />
-    <meta name="description" content="Explore crop recommendations and monitor field conditions with BhoomiSense." />
-    <title>BhoomiSense</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="/sprout.svg" />
+    <link rel="apple-touch-icon" href="/app-180.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preload" href="/type/manrope.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/type/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <meta name="theme-color" content="#145138" />
+    <meta name="description" content="Find crops suited to your soil, check crop health and plan your growing season with local weather and mandi prices on BhoomiSense." />
+    <meta name="robots" content="index,follow" />
+    <meta property="og:site_name" content="BhoomiSense" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="BhoomiSense | Crop planning and field insights" />
+    <meta property="og:description" content="Explore soil-based crop recommendations, leaf checks, weather and market prices for your next season." />
+    <meta property="og:image" content="https://ai-base-crop-recommendation-system-swart.vercel.app/bhoomisense-social.jpg" />
+    <meta property="og:image:alt" content="A farmer walking through a rice field at sunrise" />
+    <title>BhoomiSense | Crop planning and field insights</title>
+    <script>
+      try {
+        if (localStorage.getItem('bhoomi-theme') === 'dark') document.documentElement.dataset.theme = 'dark'
+        if (['', '#home', '#features', '#how', '#faq'].includes(location.hash) && !localStorage.getItem('authToken')) {
+          const hero = document.createElement('link')
+          hero.rel = 'preload'
+          hero.as = 'image'
+          hero.imageSrcset = '/sunrise-960.webp 960w, /sunrise-1600.webp 1600w, /sunrise-2000.webp 2000w'
+          hero.imageSizes = '100vw'
+          hero.fetchPriority = 'high'
+          document.head.append(hero)
+        }
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript><main><h1>BhoomiSense</h1><p>Compare crops, check field conditions and plan your season. Enable JavaScript to use the farming tools.</p></main></noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
