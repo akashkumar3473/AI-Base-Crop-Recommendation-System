@@ -14,6 +14,14 @@ dist-ssr
 .venv/
 __pycache__/
 .env
+backend/instance/
+viewer-private.pem
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
 
 # Editor directories and files
 .vscode/*

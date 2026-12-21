@@ -2,23 +2,28 @@ import math
 import os
 import secrets
 import subprocess
-from collections import deque
 from datetime import datetime, timedelta, timezone
-from threading import Lock
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import jwt
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from dotenv import load_dotenv
 from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 from itsdangerous import BadSignature, URLSafeSerializer
+from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.security import check_password_hash, generate_password_hash, safe_join
 
 if __package__:
     from .chatbot import CHAT_LANGUAGES, ask_crop_chatbot
+    from .database import Database, INSTANCE_DIR, SENSOR_FIELDS
     from .fertilizer_data import fertilizer_dictionary
     from .mandi_prices import MandiPricesUnavailable, lookup_mandi_prices
     from .ml_service import ml_service
 else:
     from chatbot import CHAT_LANGUAGES, ask_crop_chatbot
+    from database import Database, INSTANCE_DIR, SENSOR_FIELDS
     from fertilizer_data import fertilizer_dictionary
     from mandi_prices import MandiPricesUnavailable, lookup_mandi_prices
     from ml_service import ml_service
@@ -39,7 +44,7 @@ FRONTEND_DIST = os.path.abspath(
 
 app = Flask(__name__, static_folder=None)
 
-CORS(app)
+CORS(app, resources={r"^/(?!api/owner/).*": {"origins": "*"}})
 
 
 # ============================================================
@@ -88,38 +93,49 @@ def get_fertilizer_recommendation(crop_name, N, P, K):
 
 
 # ============================================================
-# JWT SECRET KEY
+# PERSISTENT STORAGE AND SESSION SIGNING
 # ============================================================
 
-app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
-prediction_serializer = URLSafeSerializer(app.config['SECRET_KEY'], salt="crop-prediction-chat")
+def _local_signing_key():
+    """Keep local sessions valid across restarts without committing a secret."""
+    INSTANCE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    key_path = INSTANCE_DIR / "session.key"
+    if not key_path.exists():
+        # Publish only a complete key, even if several workers start together.
+        with TemporaryDirectory(dir=INSTANCE_DIR) as folder:
+            candidate = Path(folder) / "session.key"
+            candidate.write_text(secrets.token_hex(32), encoding="ascii")
+            candidate.chmod(0o600)
+            try:
+                if os.name == "nt":
+                    os.rename(candidate, key_path)  # Windows refuses to replace an existing key.
+                else:
+                    os.link(candidate, key_path)
+            except FileExistsError:
+                pass
+    key = key_path.read_text(encoding="ascii").strip()
+    if not key:
+        raise RuntimeError("Empty local session signing key")
+    return key
 
 
-# ============================================================
-# USER DATA STORE
-# ============================================================
-
-users_db = {}
-users_lock = Lock()
-
-
-# ============================================================
-# GLOBAL DATA STORES
-# ============================================================
-
-latest_sensor_data = {
-    'nitrogen': 'N/A',
-    'phosphorus': 'N/A',
-    'potassium': 'N/A',
-    'ph': 'N/A',
-    'moisture': 'N/A',
-    'ec': 'N/A',
-    'temperature': 'N/A'
-}
+load_dotenv()
+database_url = os.getenv("DATABASE_URL", "").strip()
+if os.getenv("RENDER") == "true":
+    if not database_url.startswith(("postgres://", "postgresql://", "postgresql+psycopg://")):
+        raise RuntimeError("Configure a persistent PostgreSQL DATABASE_URL before starting on Render.")
+    if not os.getenv("SECRET_KEY", "").strip():
+        raise RuntimeError("Set a stable SECRET_KEY before starting on Render.")
+db = Database(database_url)
+app.config["SECRET_KEY"] = os.getenv("SECRET_KEY") or _local_signing_key()
+app.config["VIEWER_PUBLIC_KEY"] = os.getenv("BHOOMI_VIEWER_PUBLIC_KEY", "").strip()
+prediction_serializer = URLSafeSerializer(app.config["SECRET_KEY"], salt="crop-prediction-chat")
 
 
-sensor_history = deque(maxlen=50)
-sensor_lock = Lock()
+@app.errorhandler(SQLAlchemyError)
+def database_unavailable(error):
+    app.logger.error("Database request failed (%s)", type(error).__name__)
+    return jsonify(error="Database temporarily unavailable. Please try again."), 503
 
 
 # ============================================================
@@ -133,10 +149,10 @@ def receive_data():
         return jsonify(message="Sensor data must be a JSON object"), 400
 
     updates = {}
-    for key in latest_sensor_data.keys() & data.keys():
+    for key in data.keys() & set(SENSOR_FIELDS):
         value = data[key]
         if value is None or value == "N/A":
-            updates[key] = "N/A"
+            updates[key] = None
             continue
 
         try:
@@ -152,22 +168,15 @@ def receive_data():
     if not updates:
         return jsonify(message="No supported sensor readings were provided"), 400
 
-    with sensor_lock:
-        now = datetime.now().astimezone()
-        latest_sensor_data.update(updates)
-        sensor_history.append({
-            **latest_sensor_data,
-            "time": now.strftime("%H:%M:%S"),
-            "timestamp": now.astimezone(timezone.utc).isoformat(),
-        })
+    db.record_sensors(updates)
 
     return jsonify(message="Data received successfully!"), 200
 
 
-def _issue_auth_token(email, user):
-    profile = {"name": user["name"], "city": user["city"], "email": email}
+def _issue_auth_token(user):
+    profile = {key: user[key] for key in ("name", "city", "email")}
     token = jwt.encode(
-        {**profile, "exp": datetime.now(timezone.utc) + timedelta(days=1)},
+        {"sub": user["id"], "exp": datetime.now(timezone.utc) + timedelta(days=1)},
         app.config["SECRET_KEY"],
         algorithm="HS256",
     )
@@ -188,22 +197,16 @@ def register():
     if len(password) < 6:
         return jsonify(error="Password must be at least 6 characters long"), 400
 
-    with users_lock:
-        if email in users_db:
-            return jsonify(error="User already exists"), 400
+    profile_fields = {key: data[key].strip() for key in ("name", "city", "phone")}
+    for key, limit in (("email", 320), ("name", 200), ("city", 200), ("phone", 50)):
+        value = email if key == "email" else profile_fields[key]
+        if len(value) > limit or "\x00" in value:
+            return jsonify(error=f"Invalid {key}. Use up to {limit} characters."), 400
+    user = db.create_user(email=email, password_hash=generate_password_hash(password), **profile_fields)
+    if user is None:
+        return jsonify(error="User already exists"), 400
 
-    user = {
-        "password": generate_password_hash(password),
-        "name": data["name"].strip(),
-        "city": data["city"].strip(),
-        "phone": data["phone"].strip(),
-    }
-    with users_lock:
-        if email in users_db:
-            return jsonify(error="User already exists"), 400
-        users_db[email] = user
-
-    profile, token = _issue_auth_token(email, user)
+    profile, token = _issue_auth_token(user)
     return jsonify(message="User registered successfully", token=token, user=profile), 201
 
 
@@ -217,12 +220,11 @@ def login():
         return jsonify(error="Email and password are required"), 400
 
     email = data["email"].strip().lower()
-    with users_lock:
-        user = users_db.get(email)
-    if not user or not check_password_hash(user["password"], data["password"]):
+    user = db.login_record(email) if len(email) <= 320 and "\x00" not in email else None
+    if not user or not check_password_hash(user["password_hash"], data["password"]):
         return jsonify(error="Invalid credentials"), 401
 
-    profile, token = _issue_auth_token(email, user)
+    profile, token = _issue_auth_token(user)
     return jsonify(message="Login successful", token=token, user=profile), 200
 
 
@@ -238,17 +240,52 @@ def verify_token():
             token,
             app.config["SECRET_KEY"],
             algorithms=["HS256"],
-            options={"require": ["exp", "email", "name", "city"]},
+            options={"require": ["exp", "sub"]},
         )
     except jwt.ExpiredSignatureError:
         return jsonify(error="Token has expired"), 401
     except jwt.InvalidTokenError:
         return jsonify(error="Invalid token"), 401
 
-    return jsonify(
-        valid=True,
-        user={"name": payload["name"], "city": payload["city"], "email": payload["email"]},
-    ), 200
+    profile = db.profile(payload["sub"])
+    if profile is None:
+        return jsonify(error="Invalid token"), 401
+    return jsonify(valid=True, user=profile), 200
+
+
+@app.get("/api/owner/registrations")
+def owner_registrations():
+    """Accept a short-lived signature from the paired desktop, never a site's login token."""
+    public_key = app.config["VIEWER_PUBLIC_KEY"]
+    if not public_key:
+        return jsonify(error="Not found"), 404
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token or len(token) > 2048:
+        return jsonify(error="Viewer authorization required"), 401
+    try:
+        key = Ed25519PublicKey.from_public_bytes(bytes.fromhex(public_key))
+        claims = jwt.decode(
+            token, key, algorithms=["EdDSA"], issuer="bhoomisense-viewer",
+            audience="bhoomisense-registrations", leeway=5,
+            options={"require": ["exp", "iat", "page", "phones"], "strict_aud": True},
+        )
+        page = claims["page"]
+        phones = claims["phones"]
+        if (
+            type(page) is not int or not 0 <= page < 2**31 or type(phones) is not bool
+            or type(claims["exp"]) is not int or type(claims["iat"]) is not int
+            or not 0 < claims["exp"] - claims["iat"] <= 60
+            or request.args.get("page") != str(page)
+            or request.args.get("phones") != str(int(phones))
+        ):
+            raise ValueError
+    except (jwt.PyJWTError, ValueError, TypeError, OverflowError):
+        return jsonify(error="Invalid viewer authorization"), 401
+
+    response = jsonify(db.registrations(page, phones))
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Authorization"
+    return response
 
 
 # ============================================================
@@ -388,8 +425,7 @@ def chat():
                 error="Run a new crop prediction before discussing it",
             ), 400
 
-    with sensor_lock:
-        sensor_data = latest_sensor_data.copy()
+    sensor_data, _ = db.sensor_data(limit=1)
     try:
         response, source = ask_crop_chatbot(
             message, sensor_data=sensor_data, prediction_data=prediction, history=history,
@@ -428,9 +464,7 @@ def mandi_prices():
 
 @app.route('/api/dashboard-data', methods=['GET'])
 def get_dashboard_data():
-    with sensor_lock:
-        latest = latest_sensor_data.copy()
-        history = list(sensor_history)
+    latest, history = db.sensor_data()
     return jsonify(latest=latest, history=history), 200
 
 

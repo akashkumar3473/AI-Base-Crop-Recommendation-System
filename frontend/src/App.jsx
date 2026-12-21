@@ -180,7 +180,7 @@ export default function App() {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ token: storedToken }),
-                    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+                    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(90000)]),
                 });
                 if (!response.ok) {
                     if (response.status === 400 || response.status === 401) clearStoredSession();

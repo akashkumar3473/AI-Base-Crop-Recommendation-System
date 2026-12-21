@@ -34,7 +34,8 @@ export default function LoginPage({ onLogin, t, language, setLanguage }) {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(fields),
-                signal: AbortSignal.timeout(12000),
+                // A sleeping hosted API can take a minute to accept its first signup.
+                signal: AbortSignal.timeout(90000),
             });
             const data = await response.json().catch(() => null);
             if (!response.ok || !data?.user || typeof data.token !== 'string' || !data.token) {

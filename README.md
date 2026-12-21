@@ -310,7 +310,7 @@ AI-Generated Response
 
 * Python
 * Flask
-* Uvicorn
+* SQLAlchemy with SQLite or PostgreSQL
 * REST APIs
 
 ### Machine Learning
@@ -419,7 +419,38 @@ python -m venv .venv
 
 On macOS or Linux, use `.venv/bin/python` in place of `.\.venv\Scripts\python.exe`. Flask listens on `http://127.0.0.1:5000`.
 
-The assistant can answer common farming questions without an API key. For open-ended chat, configure `HUGGINGFACE_API_KEY` with inference access and available credits. Set `HUGGINGFACE_MODEL` to choose a supported chat model. Set a stable `SECRET_KEY` in a deployed backend to keep signed sessions valid across worker restarts. Accounts and sensor readings currently live in process memory and reset on restart. Register with email to start a local session.
+The assistant can answer common farming questions without an API key. For open-ended chat, configure `HUGGINGFACE_API_KEY` with inference access and available credits. Set `HUGGINGFACE_MODEL` to choose a supported chat model.
+
+### Local database
+
+On first start, Flask creates `backend/instance/bhoomisense.sqlite3` and a private `backend/instance/session.key`. This works without a separate database server. Both files are ignored by Git. Keep this folder private. The database contains contact information and password hashes.
+
+* `bhoomi_users` stores the farmer's name, normalized email, phone, city, password hash and registration time. Accounts persist after a restart. Sessions expire after one day. A new sign-in uses the same account.
+* `bhoomi_sensor_readings` stores each accepted ESP32 update with a UTC timestamp. A partial update keeps previous values for missing fields. Send `null` or `"N/A"` to clear a reading. The dashboard returns the latest 50 snapshots and the assistant reads the latest one. Older rows remain in the database.
+* The sensor feed is shared across users. The existing `/data` and `/api/dashboard-data` endpoints have no device or per-farm authentication. Use a trusted network. Photographs, scanned documents, chat and prediction history are not saved in these tables.
+
+Accounts from the old in-memory version cannot be recovered once that process stops. Register once in the updated app, stop and restart Flask, then sign in again with the same email and password.
+
+To back up SQLite, stop all backend processes and copy `backend/instance/bhoomisense.sqlite3` to a private backup location. To restore, stop Flask, save a separate copy of the current database and put the backup back at the same path. Replacing or losing the signing key ends existing sessions but preserves accounts.
+
+### Optional PostgreSQL database
+
+Set `DATABASE_URL` and a stable, private `SECRET_KEY` in the backend environment or a Git-ignored `backend/.env`. Use a PostgreSQL URL such as `postgresql://USER:PASSWORD@HOST:5432/DATABASE` with the connection settings supplied by the database administrator. Use a dedicated database with permission to create tables. Keep these secrets out of Vite and the browser. Use persistent storage when hosting the app.
+
+Flask creates missing tables on startup. Pointing to a different database does not transfer existing records. If a configured database fails to connect, the app reports an error instead of creating a second local database.
+
+Run the isolated database tests from the repository root with `python -m unittest discover -s backend/tests -v` in the activated Python environment.
+
+### Website registrations and the desktop viewer
+
+The Vercel frontend uses `VITE_API_URL` to reach Flask. Keep all database connection strings, signing keys and viewer credentials out of Vite, Git and screenshots.
+
+1. For a hosted installation, use a dedicated PostgreSQL database. Configure the Render backend with the provider's TLS-enabled `DATABASE_URL` and a stable random `SECRET_KEY`. On Render the app refuses to start if either is missing or the database is SQLite. Set these before deploying.
+2. On the owner's computer only, run `python backend/pair_viewer.py`. This creates a private signing key in the ignored `backend/instance` directory. Repeating the command reuses that key.
+3. Set `BHOOMI_VIEWER_PUBLIC_KEY` on the backend to the contents of `backend/instance/viewer-public.txt`. Keep `viewer-private.pem` on the owner's computer. Anyone able to read this file can request registration details. To revoke access, clear the public key on the backend and redeploy.
+4. Open the paired desktop viewer, select **Live users**, then **Refresh**. New accounts appear first. Local accounts remain in SQLite. The viewer does not copy website accounts into the local database.
+
+The read-only `GET /api/owner/registrations` route is disabled without a public key. Each request needs a short-lived viewer signature covering the page and phone visibility. Website login tokens have no access. Responses omit password hashes and hide phone numbers unless requested.
 
 ### Start Vite
 
