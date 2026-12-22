@@ -22,6 +22,7 @@ if __package__:
     from .database import Database, INSTANCE_DIR, SENSOR_FIELDS
     from .farm_workspace import FarmWorkspace
     from .fertilizer_data import fertilizer_dictionary
+    from .google_identity import GoogleUnavailable, public_client_id, verify_google_identity
     from .mandi_prices import MandiPricesUnavailable, lookup_mandi_prices
     from .ml_service import ml_service
 else:
@@ -29,6 +30,7 @@ else:
     from database import Database, INSTANCE_DIR, SENSOR_FIELDS
     from farm_workspace import FarmWorkspace
     from fertilizer_data import fertilizer_dictionary
+    from google_identity import GoogleUnavailable, public_client_id, verify_google_identity
     from mandi_prices import MandiPricesUnavailable, lookup_mandi_prices
     from ml_service import ml_service
 
@@ -134,6 +136,7 @@ db = Database(database_url)
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY") or _local_signing_key()
 app.config["VIEWER_PUBLIC_KEY"] = os.getenv("BHOOMI_VIEWER_PUBLIC_KEY", "").strip()
 app.config["ADMIN_USER_ID"] = os.getenv("BHOOMI_ADMIN_USER_ID", "").strip()
+app.config["GOOGLE_CLIENT_ID"] = public_client_id(os.getenv("GOOGLE_CLIENT_ID", ""))
 prediction_serializer = URLSafeSerializer(app.config["SECRET_KEY"], salt="crop-prediction-chat")
 
 
@@ -203,12 +206,24 @@ def _issue_auth_token(user):
     return profile, token
 
 
+def _registration_profile(data):
+    profile = {}
+    for key, limit in (("name", 200), ("city", 200), ("phone", 50)):
+        value = data.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("All fields are required")
+        value = value.strip()
+        if len(value) > limit or "\x00" in value:
+            raise ValueError(f"Invalid {key}. Use up to {limit} characters.")
+        profile[key] = value
+    return profile
+
+
 @app.route('/api/auth/register', methods=['POST'])
 def register():
     data = request.get_json(silent=True)
-    fields = ("email", "password", "name", "city", "phone")
     if not isinstance(data, dict) or any(
-        not isinstance(data.get(key), str) or not data[key].strip() for key in fields
+        not isinstance(data.get(key), str) or not data[key].strip() for key in ("email", "password")
     ):
         return jsonify(error="All fields are required"), 400
 
@@ -217,11 +232,12 @@ def register():
     if len(password) < 6:
         return jsonify(error="Password must be at least 6 characters long"), 400
 
-    profile_fields = {key: data[key].strip() for key in ("name", "city", "phone")}
-    for key, limit in (("email", 320), ("name", 200), ("city", 200), ("phone", 50)):
-        value = email if key == "email" else profile_fields[key]
-        if len(value) > limit or "\x00" in value:
-            return jsonify(error=f"Invalid {key}. Use up to {limit} characters."), 400
+    if len(email) > 320 or "\x00" in email:
+        return jsonify(error="Invalid email. Use up to 320 characters."), 400
+    try:
+        profile_fields = _registration_profile(data)
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
     user = db.create_user(email=email, password_hash=generate_password_hash(password), **profile_fields)
     if user is None:
         return jsonify(error="User already exists"), 400
@@ -246,12 +262,76 @@ def login():
     if user["blocked"]:
         return jsonify(code="blocked", error="This account is blocked. Contact the site owner."), 403
 
+    return _login_response(user, unlock_admin=True)
+
+
+def _login_response(user, *, unlock_admin=False):
     profile, token = _issue_auth_token(user)
     admin = {}
     if _is_admin(user["id"]):
         profile["is_admin"] = True
-        admin = _admin_session(user["id"], user["account_version"])
-    return jsonify(message="Login successful", token=token, user=profile, **admin), 200
+        if unlock_admin:
+            admin = _admin_session(user["id"], user["account_version"])
+    return jsonify(message="Login successful", token=token, user=profile, **admin)
+
+
+@app.get("/api/auth/google/config")
+def google_config():
+    return jsonify(client_id=app.config["GOOGLE_CLIENT_ID"])
+
+
+@app.post("/api/auth/google")
+def google_login():
+    client_id = app.config["GOOGLE_CLIENT_ID"]
+    if not client_id:
+        return jsonify(code="google_unavailable", error="Google sign-in is not configured."), 503
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or data.get("action") not in (None, "link", "register"):
+        return jsonify(code="invalid_google", error="Try signing in with Google again."), 400
+    try:
+        identity = verify_google_identity(data.get("credential"), client_id)
+    except GoogleUnavailable:
+        return jsonify(code="google_unavailable", error="Google sign-in is temporarily unavailable."), 503
+    if not identity:
+        return jsonify(code="invalid_google", error="Choose a verified Google account and try again."), 401
+
+    subject, email = identity["subject"], identity["email"]
+    action = data.get("action")
+    user = db.google_login_record(subject, email)
+    if user and user["blocked"]:
+        return jsonify(code="blocked", error="This account is blocked. Contact the site owner."), 403
+    if user and user["google_subject"] == subject:
+        # A Google session still requires a separate password check for the owner dashboard.
+        return _login_response(user)
+
+    if user is None:
+        if action is None:
+            return jsonify(next="register", email=email, name=identity["name"])
+        if action == "register":
+            try:
+                profile = _registration_profile(data)
+            except ValueError as error:
+                return jsonify(code="invalid_profile", error=str(error)), 400
+            # Google-only accounts have no usable local password.
+            created = db.create_user(
+                email=email, google_subject=subject,
+                password_hash=generate_password_hash(secrets.token_urlsafe(48)), **profile,
+            )
+            if created:
+                return _login_response(created), 201
+    elif user["google_subject"] is None:
+        # A verified email alone is never proof of ownership of an existing local account.
+        if action is None:
+            return jsonify(next="link", email=email)
+        if action == "link":
+            password = data.get("password")
+            if not isinstance(password, str) or not password or not check_password_hash(user["password_hash"], password):
+                return jsonify(code="invalid_password", error="Check your BhoomiSense password."), 401
+            if db.link_google_account(user["id"], user["account_version"], subject):
+                return _login_response(user)
+
+    return jsonify(code="google_conflict", error="Sign in again using your original sign-in method."), 409
 
 
 @app.route('/api/auth/verify', methods=['POST'])

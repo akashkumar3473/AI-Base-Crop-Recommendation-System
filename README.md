@@ -421,6 +421,19 @@ On macOS or Linux, use `.venv/bin/python` in place of `.\.venv\Scripts\python.ex
 
 The assistant can answer common farming questions without an API key. For open-ended chat, configure `HUGGINGFACE_API_KEY` with inference access and available credits. Set `HUGGINGFACE_MODEL` to choose a supported chat model.
 
+### Continue with Google (optional)
+
+**Sign in** and **Create account** both support Google's account chooser. Email and password continue to work when Google is disabled or unavailable. The Google button stays hidden until Flask has a web client ID.
+
+1. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), select or create a project. If prompted, choose **Get started**, enter **BhoomiSense**, supply the support and contact emails, and select **External** for users outside your organization. See [Google's setup guide](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
+2. Choose **Clients → Create client → Web application**. Under **Authorized JavaScript origins**, add `http://localhost` and `http://localhost:5173` for development. If Vite uses another port, add that exact origin too. Leave redirect URIs empty. This integration uses the popup callback.
+3. Copy the public client ID ending in `.apps.googleusercontent.com`. Set `GOOGLE_CLIENT_ID` to this value in the backend environment or in the ignored `backend/.env` file. No client secret or Vite Google setting is needed. Restart Flask, start Vite, then open [the local sign-in page](http://localhost:5173/#signin). Use the exact hostname registered in Google.
+4. Choose **Continue with Google**. For an existing account, select the matching email and enter the **BhoomiSense password** once. Check that the same farms and history appear and that email sign-in still works. For a new account, confirm your name, city and phone. Sign out, open a fresh browser session and choose the same Google account again. New Google-only accounts use Google to return and have no usable local password.
+
+Flask [verifies the Google ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) before looking up the stable Google subject. A matching email by itself cannot sign someone into an existing account. The app stores the account link and uses the usual BhoomiSense session. It does not save the Google credential. Keep the owner on a password-backed account. Signing in with Google still requires the owner's BhoomiSense password to unlock **Admin**.
+
+For a future hosted release, first have the database owner review and apply [the Google account migration](backend/migrations/google_identities.sql) after approval, with the backend role substituted for `bhoomi_api`. It creates an empty link table and grants only read and insert access. Add the exact HTTPS frontend origin (currently `https://ai-base-crop-recommendation-system-swart.vercel.app`) to the production web client, configure branding and audience for the intended users, then set `GOOGLE_CLIENT_ID` on the backend. Use the frontend origin without a path or hash. Removing the setting hides Google sign-in and preserves existing links, but Google-only users will need it restored to sign in.
+
 ### My farms, profile and recommendation history
 
 Sign in to use your personal workspace. On a phone, open **More** for the farm list, history and account controls.
@@ -437,6 +450,7 @@ The normal login token authenticates these requests. The server scopes each quer
 On first start, Flask creates `backend/instance/bhoomisense.sqlite3` and a private `backend/instance/session.key`. This works without a separate database server. Both files are ignored by Git. Keep this folder private. The database contains contact information and password hashes.
 
 * `bhoomi_users` stores the farmer's name, normalized email, phone, city, password hash and registration time. Accounts persist after a restart. Sessions expire after one day. A new sign-in uses the same account.
+* `bhoomi_google_identities` links one Google subject to one user ID. Deleting the user removes this link automatically.
 * `bhoomi_sensor_readings` stores each accepted ESP32 update with a UTC timestamp. A partial update keeps previous values for missing fields. Send `null` or `"N/A"` to clear a reading. The dashboard returns the latest 50 snapshots and the assistant reads the latest one. Older rows remain in the database.
 * `bhoomi_farms` stores the owner's fields, normalized area in hectares, optional soil test values and archive status.
 * `bhoomi_recommendations` stores a timestamped copy of the validated inputs and model result, with an optional farm ID and name. The stored result excludes session and assistant context tokens.

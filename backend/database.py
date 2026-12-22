@@ -31,6 +31,12 @@ users = Table(
     Column("account_version", Integer, nullable=False, server_default="0"),
 )
 
+google_identities = Table(
+    "bhoomi_google_identities", metadata,
+    Column("subject", String(255), primary_key=True),
+    Column("user_id", String(32), ForeignKey(users.c.id, ondelete="CASCADE"), nullable=False, unique=True),
+)
+
 readings = Table(
     "bhoomi_sensor_readings", metadata,
     Column("id", BigInteger().with_variant(Integer, "sqlite"), primary_key=True),
@@ -103,7 +109,7 @@ class Database:
         self.postgres = self.engine.dialect.name == "postgresql"
         # Serialize concurrent workers checking/creating an empty schema.
         with self._locked_transaction() as connection:
-            # Hosted databases apply farm_workspace.sql separately with the owner role.
+            # Hosted databases apply the workspace and Google migrations separately as owner.
             metadata.create_all(connection, tables=[users, readings] if self.postgres else None)
             # create_all leaves existing tables untouched. Keep existing logins at version 0.
             columns = {c["name"] for c in inspect(connection).get_columns(users.name)}
@@ -127,7 +133,7 @@ class Database:
                 connection.exec_driver_sql("BEGIN IMMEDIATE")
             yield connection
 
-    def create_user(self, *, email, password_hash, name, city, phone):
+    def create_user(self, *, email, password_hash, name, city, phone, google_subject=None):
         user_id = uuid4().hex
         insert = pg_insert if self.postgres else sqlite_insert
         statement = insert(users).values(
@@ -138,7 +144,45 @@ class Database:
             # The PostgreSQL driver may report an unknown rowcount for INSERT.
             if connection.execute(statement).scalar_one_or_none() is None:
                 return None
+            if google_subject is not None and not self._insert_google_link(connection, user_id, google_subject):
+                # A concurrent registration won. Never leave a passwordless orphan.
+                connection.rollback()
+                return None
         return {"id": user_id, "email": email, "name": name, "city": city}
+
+    def _insert_google_link(self, connection, user_id, subject):
+        insert = pg_insert if self.postgres else sqlite_insert
+        statement = insert(google_identities).values(
+            user_id=user_id, subject=subject,
+        ).on_conflict_do_nothing().returning(google_identities.c.user_id)
+        return connection.scalar(statement) is not None
+
+    def link_google_account(self, user_id, version, subject):
+        # Recheck moderation after the password check and hold the row until commit.
+        with self.engine.begin() as connection:
+            if not self.postgres:
+                connection.exec_driver_sql("BEGIN IMMEDIATE")
+            active = connection.scalar(select(users.c.id).where(
+                users.c.id == user_id, users.c.account_version == version, users.c.blocked.is_(False),
+            ).with_for_update(read=True))
+            return bool(active) and self._insert_google_link(connection, user_id, subject)
+
+    def google_login_record(self, subject, email):
+        # The stable Google subject wins even if the email address has changed.
+        # An email-only match is a candidate for password confirmation, never a session.
+        statement = select(
+            users.c.id, users.c.email, users.c.name, users.c.city, users.c.blocked,
+            users.c.account_version, google_identities.c.subject.label("google_subject"),
+        ).select_from(users.outerjoin(google_identities))
+        with self.engine.connect() as connection:
+            linked = connection.execute(statement.where(
+                google_identities.c.subject == subject,
+            )).mappings().one_or_none()
+            if linked is not None:
+                return linked
+            return connection.execute(statement.add_columns(users.c.password_hash).where(
+                users.c.email == email,
+            )).mappings().one_or_none()
 
     def login_record(self, email):
         statement = select(

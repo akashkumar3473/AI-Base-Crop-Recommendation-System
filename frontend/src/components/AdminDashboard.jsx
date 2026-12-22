@@ -25,7 +25,7 @@ const labels = {
         confirm: { block: 'Confirm block', unblock: 'Confirm unblock', delete: 'Delete permanently' },
         explain: {
             block: 'This will end current sessions and prevent sign-in. You can unblock this account later.',
-            unblock: 'This user will be able to sign in again with their existing password.',
+            unblock: 'This user will be able to sign in again using their usual sign-in method.',
             delete: 'This permanently deletes the account, its farms and recommendation history, and ends current sessions. The email can be registered again. This cannot be undone.',
         },
         done: { block: 'User blocked', unblock: 'User unblocked', delete: 'Registration deleted' },
@@ -51,7 +51,7 @@ const labels = {
         confirm: { block: 'ब्लॉक की पुष्टि करें', unblock: 'अनब्लॉक की पुष्टि करें', delete: 'हमेशा के लिए हटाएँ' },
         explain: {
             block: 'सभी मौजूदा सत्र खत्म हो जाएँगे और उपयोगकर्ता साइन इन नहीं कर सकेगा। आप बाद में अनब्लॉक कर सकते हैं।',
-            unblock: 'उपयोगकर्ता अपने मौजूदा पासवर्ड से फिर साइन इन कर सकेगा।',
+            unblock: 'उपयोगकर्ता अपने पहले वाले तरीके से फिर साइन इन कर सकेगा।',
             delete: 'खाता, उसके खेत और पिछली सिफारिशें हमेशा के लिए हट जाएँगी और सभी सत्र खत्म हो जाएँगे। इसी ईमेल से दोबारा पंजीकरण हो सकेगा। यह कार्रवाई वापस नहीं ली जा सकती।',
         },
         done: { block: 'उपयोगकर्ता ब्लॉक हुआ', unblock: 'उपयोगकर्ता अनब्लॉक हुआ', delete: 'पंजीकरण हटाया गया' },
