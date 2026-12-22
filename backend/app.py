@@ -20,12 +20,14 @@ from werkzeug.security import check_password_hash, generate_password_hash, safe_
 if __package__:
     from .chatbot import CHAT_LANGUAGES, ask_crop_chatbot
     from .database import Database, INSTANCE_DIR, SENSOR_FIELDS
+    from .farm_workspace import FarmWorkspace
     from .fertilizer_data import fertilizer_dictionary
     from .mandi_prices import MandiPricesUnavailable, lookup_mandi_prices
     from .ml_service import ml_service
 else:
     from chatbot import CHAT_LANGUAGES, ask_crop_chatbot
     from database import Database, INSTANCE_DIR, SENSOR_FIELDS
+    from farm_workspace import FarmWorkspace
     from fertilizer_data import fertilizer_dictionary
     from mandi_prices import MandiPricesUnavailable, lookup_mandi_prices
     from ml_service import ml_service
@@ -137,7 +139,9 @@ prediction_serializer = URLSafeSerializer(app.config["SECRET_KEY"], salt="crop-p
 
 @app.after_request
 def private_responses(response):
-    if request.path.startswith(("/api/auth/", "/api/admin/", "/api/owner/")):
+    if request.blueprint == "workspace" or request.path == "/predict" or request.path.startswith(
+        ("/api/auth/", "/api/admin/", "/api/owner/")
+    ):
         response.headers["Cache-Control"] = "private, no-store"
         response.vary.add("Authorization")
     return response
@@ -305,6 +309,9 @@ def _bearer_claims(*, audience=None):
     return claims
 
 
+workspace = FarmWorkspace(app, db, _bearer_claims)
+
+
 @app.post("/api/admin/unlock")
 def unlock_admin():
     claims = _bearer_claims()
@@ -425,6 +432,10 @@ def predict_crops():
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or not data:
         return jsonify(error="Provide prediction inputs as a JSON object"), 400
+    farm_id = data.get("farm_id")
+    owner, denial = workspace.prediction_owner(farm_id)
+    if denial:
+        return denial
 
     try:
         validated = ml_service.validate_input_data(data)
@@ -469,11 +480,14 @@ def predict_crops():
             "crop_type": "zaid" if season == "summer" else season,
         },
     }
-    return jsonify(
-        **prediction_context,
-        predictions=predictions,
-        context_token=prediction_serializer.dumps(prediction_context),
-    ), 200
+    result = {**prediction_context, "predictions": predictions}
+    if owner:
+        inputs = {**validated, "Crop_Type": prediction_context["input_data"]["crop_type"]}
+        saved, denial = workspace.record(owner, farm_id, inputs, result)
+        if denial:
+            return denial
+        result["history_saved"] = saved
+    return jsonify(**result, context_token=prediction_serializer.dumps(prediction_context)), 200
 
 
 # ============================================================

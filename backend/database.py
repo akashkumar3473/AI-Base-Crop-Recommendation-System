@@ -1,4 +1,4 @@
-"""Durable accounts and the existing shared ESP32 sensor feed."""
+"""Durable accounts, personal farm records and the shared ESP32 sensor feed."""
 
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -6,8 +6,9 @@ from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import (
-    BigInteger, Boolean, Column, DateTime, Float, Integer, MetaData, String, Table,
-    URL, create_engine, false, func, inspect, make_url, or_, select,
+    BigInteger, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey,
+    ForeignKeyConstraint, Index, Integer, JSON, MetaData, String, Table,
+    URL, create_engine, event, false, func, inspect, make_url, or_, select,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -37,6 +38,41 @@ readings = Table(
     *(Column(field, Float) for field in SENSOR_FIELDS),
 )
 
+farms = Table(
+    "bhoomi_farms", metadata,
+    Column("owner_id", String(32), ForeignKey(users.c.id, ondelete="CASCADE"), primary_key=True),
+    Column("id", String(32), primary_key=True),
+    Column("name", String(100), nullable=False),
+    Column("location", String(200), nullable=False),
+    Column("area_hectares", Float, nullable=False),
+    Column("irrigation", String(12), nullable=False, server_default="uncertain"),
+    *(Column(field, String(80), nullable=False, server_default="")
+      for field in ("soil_type", "current_crop", "previous_crop")),
+    *(Column(field, Float) for field in ("nitrogen", "phosphorus", "potassium", "ph")),
+    Column("soil_test_date", String(10)),
+    Column("archived", Boolean, nullable=False, server_default=false()),
+    CheckConstraint("area_hectares > 0 AND area_hectares <= 1000000"),
+    CheckConstraint("irrigation IN ('available', 'unavailable', 'uncertain')"),
+    CheckConstraint("ph BETWEEN 0 AND 14"),
+    *(CheckConstraint(f"{field} BETWEEN 0 AND 1000") for field in ("nitrogen", "phosphorus", "potassium")),
+)
+farm_fields = tuple(col for col in farms.c if col.name != "owner_id")
+
+recommendations = Table(
+    "bhoomi_recommendations", metadata,
+    Column("id", String(32), primary_key=True),
+    Column("owner_id", String(32), ForeignKey(users.c.id, ondelete="CASCADE"), nullable=False),
+    Column("farm_id", String(32)),
+    Column("farm_name", String(100)),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("inputs", JSON, nullable=False),
+    Column("result", JSON, nullable=False),
+    # Enforce ownership even if a caller someday bypasses the application check.
+    ForeignKeyConstraint(["owner_id", "farm_id"], [farms.c.owner_id, farms.c.id], ondelete="CASCADE"),
+    Index("ix_recommendations_owner_date", "owner_id", "created_at", "id"),
+    Index("ix_recommendations_farm_date", "owner_id", "farm_id", "created_at", "id"),
+)
+
 
 def _make_engine(database_url):
     if not database_url:
@@ -51,7 +87,13 @@ def _make_engine(database_url):
             connect_args={"connect_timeout": 10, "prepare_threshold": None},
         )
     if url.drivername == "sqlite":
-        return create_engine(url, hide_parameters=True, connect_args={"timeout": 5})
+        engine = create_engine(url, hide_parameters=True, connect_args={"timeout": 5})
+
+        @event.listens_for(engine, "connect")
+        def enable_foreign_keys(connection, _):
+            connection.execute("PRAGMA foreign_keys = ON")
+
+        return engine
     raise ValueError("DATABASE_URL must use PostgreSQL or SQLite.")
 
 
@@ -61,7 +103,8 @@ class Database:
         self.postgres = self.engine.dialect.name == "postgresql"
         # Serialize concurrent workers checking/creating an empty schema.
         with self._locked_transaction() as connection:
-            metadata.create_all(connection)
+            # Hosted databases apply farm_workspace.sql separately with the owner role.
+            metadata.create_all(connection, tables=[users, readings] if self.postgres else None)
             # create_all leaves existing tables untouched. Keep existing logins at version 0.
             columns = {c["name"] for c in inspect(connection).get_columns(users.name)}
             if "blocked" not in columns:
@@ -118,6 +161,79 @@ class Database:
         with self.engine.connect() as connection:
             row = connection.execute(statement).mappings().one_or_none()
             return dict(row) if row else None
+
+    def contact_details(self, user_id, version, changes):
+        fields = (users.c.email, users.c.name, users.c.city, users.c.phone)
+        statement = select(*fields)
+        if changes:
+            statement = users.update().values(**changes).returning(*fields)
+        with self.engine.begin() as connection:
+            row = connection.execute(statement.where(
+                users.c.id == user_id, users.c.blocked.is_(False), users.c.account_version == version,
+            )).mappings().one_or_none()
+            return dict(row) if row else None
+
+    def list_farms(self, user_id):
+        statement = select(*farm_fields).where(farms.c.owner_id == user_id).order_by(
+            farms.c.archived, farms.c.name, farms.c.id,
+        )
+        with self.engine.connect() as connection:
+            return [dict(row) for row in connection.execute(statement).mappings()]
+
+    def create_farm(self, user_id, changes):
+        statement = farms.insert().values(owner_id=user_id, id=uuid4().hex, **changes)
+        with self.engine.begin() as connection:
+            return dict(connection.execute(statement.returning(*farm_fields)).mappings().one())
+
+    def update_farm(self, user_id, farm_id, changes):
+        statement = farms.update().where(
+            farms.c.owner_id == user_id, farms.c.id == farm_id,
+        ).values(**changes).returning(*farm_fields)
+        with self.engine.begin() as connection:
+            row = connection.execute(statement).mappings().one_or_none()
+            return dict(row) if row else None
+
+    def save_recommendation(self, user_id, version, farm_id, inputs, result):
+        # Inference may take time. Check the current session and farm again at write time.
+        with self.engine.begin() as connection:
+            if not self.postgres:
+                connection.exec_driver_sql("BEGIN IMMEDIATE")
+            owner = connection.scalar(select(users.c.id).where(
+                users.c.id == user_id, users.c.blocked.is_(False), users.c.account_version == version,
+            ).with_for_update(read=True))
+            if not owner:
+                return False
+            name = None
+            if farm_id is not None:
+                name = connection.scalar(select(farms.c.name).where(
+                    farms.c.owner_id == user_id, farms.c.id == farm_id, farms.c.archived.is_(False),
+                ).with_for_update(read=True))
+                if name is None:
+                    return False
+            connection.execute(recommendations.insert().values(
+                id=uuid4().hex, owner_id=user_id, farm_id=farm_id, farm_name=name,
+                created_at=datetime.now(timezone.utc), inputs=inputs, result=result,
+            ))
+            return True
+
+    def recommendations(self, user_id, farm_id, page, page_size):
+        table = recommendations
+        filters = [table.c.owner_id == user_id]
+        if farm_id is not None:
+            filters.append(table.c.farm_id == farm_id)
+        statement = select(
+            table.c.id, table.c.farm_id, table.c.farm_name, table.c.created_at, table.c.inputs, table.c.result,
+        ).where(*filters).order_by(table.c.created_at.desc(), table.c.id.desc())
+        with self.engine.connect() as connection:
+            total = connection.scalar(select(func.count()).select_from(table).where(*filters))
+            records = connection.execute(statement.limit(page_size).offset((page - 1) * page_size)).mappings()
+            items = []
+            for record in records:
+                stamp = record["created_at"]
+                if stamp.tzinfo is None:  # SQLite stores UTC as a naive datetime.
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+                items.append({**record, "created_at": stamp.astimezone(timezone.utc).isoformat()})
+        return {"items": items, "total": total, "page_size": page_size, "page": page}
 
     def manage_user(self, owner_id, target_id, action, version):
         """Apply one change only if the account still matches the owner's view."""
