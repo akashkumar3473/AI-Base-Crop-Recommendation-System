@@ -421,13 +421,26 @@ On macOS or Linux, use `.venv/bin/python` in place of `.\.venv\Scripts\python.ex
 
 The assistant can answer common farming questions without an API key. For open-ended chat, configure `HUGGINGFACE_API_KEY` with inference access and available credits. Set `HUGGINGFACE_MODEL` to choose a supported chat model.
 
+### My farms, profile and recommendation history
+
+Sign in to use your personal workspace. On a phone, open **More** for the farm list, history and account controls.
+
+* **My profile** is under your name in the sidebar. Update your full name, city and phone. The city is the default for weather lookups and new farms. The sign-in email and account role stay unchanged.
+* **My farms** → **Add farm** saves a field name, district or nearby city and area. Choose hectares or acres. You can add irrigation availability, soil type, current and previous crops, a soil test date, N, P and K in mg/kg, and pH. Leave unknown readings blank. An actual zero is kept. Archive unused fields and restore them later.
+* **Get recommendation** on a farm fills the area, known soil readings and weather location. Check the season, weather and measured values. Selecting another farm resets weather and missing measurements. The sowing planner starts with the farm's irrigation setting. Editing the prediction form does not change a saved farm.
+* **Recommendation history** lists new signed-in results, newest first. Filter by farm, including archived farms. **View details** shows the submitted readings, season, crop rankings, yield estimates and fertilizer guidance. **Reuse inputs** opens a fresh form. Check the values before submitting again. A farm rename preserves the original name on earlier results. Reusing an archived farm's result starts without a linked farm.
+
+The normal login token authenticates these requests. The server scopes each query to the signed-in account. The admin directory cannot read another farmer's fields or prediction history. Anonymous predictions and earlier results from before history was enabled are unavailable in history. A failed history write displays a warning alongside the prediction.
+
 ### Local database
 
 On first start, Flask creates `backend/instance/bhoomisense.sqlite3` and a private `backend/instance/session.key`. This works without a separate database server. Both files are ignored by Git. Keep this folder private. The database contains contact information and password hashes.
 
 * `bhoomi_users` stores the farmer's name, normalized email, phone, city, password hash and registration time. Accounts persist after a restart. Sessions expire after one day. A new sign-in uses the same account.
 * `bhoomi_sensor_readings` stores each accepted ESP32 update with a UTC timestamp. A partial update keeps previous values for missing fields. Send `null` or `"N/A"` to clear a reading. The dashboard returns the latest 50 snapshots and the assistant reads the latest one. Older rows remain in the database.
-* The sensor feed is shared across users. The existing `/data` and `/api/dashboard-data` endpoints have no device or per-farm authentication. Use a trusted network. Photographs, scanned documents, chat and prediction history are not saved in these tables.
+* `bhoomi_farms` stores the owner's fields, normalized area in hectares, optional soil test values and archive status.
+* `bhoomi_recommendations` stores a timestamped copy of the validated inputs and model result, with an optional farm ID and name. The stored result excludes session and assistant context tokens.
+* The sensor feed is shared across users. The existing `/data` and `/api/dashboard-data` endpoints have no device or per-farm authentication. Use a trusted network. Photographs, scanned documents and chat messages are not stored. Values applied to a recommendation become part of that saved result.
 
 Accounts from the old in-memory version cannot be recovered once that process stops. Register once in the updated app, stop and restart Flask, then sign in again with the same email and password.
 
@@ -437,7 +450,9 @@ To back up SQLite, stop all backend processes and copy `backend/instance/bhoomis
 
 Set `DATABASE_URL` and a stable, private `SECRET_KEY` in the backend environment or a Git-ignored `backend/.env`. Use a PostgreSQL URL such as `postgresql://USER:PASSWORD@HOST:5432/DATABASE` with the connection settings supplied by the database administrator. Use a dedicated database with permission to create tables. Keep these secrets out of Vite and the browser. Use persistent storage when hosting the app.
 
-Flask creates missing tables on startup. Pointing to a different database does not transfer existing records. If a configured database fails to connect, the app reports an error instead of creating a second local database.
+SQLite creates missing tables at startup. On PostgreSQL, Flask only initializes the base account and sensor tables. Before releasing the personal workspace, have the database owner review [the farm workspace migration](backend/migrations/farm_workspace.sql) and replace `bhoomi_api` with the actual backend role. Apply it once to an approved database after the base tables and account management changes exist. It creates the two personal tables and indexes, grants profile updates on name, city and phone, permits farm creation and editing, and permits reading and inserting recommendations. It does not backfill previous predictions. The runtime role does not need table creation rights once provisioned.
+
+Pointing to a different database does not transfer existing records. If a configured database fails to connect, the app reports an error instead of creating a second local database.
 
 Run the isolated database tests from the repository root with `python -m unittest discover -s backend/tests -v` in the activated Python environment.
 
@@ -458,11 +473,11 @@ Sign in on the website with the designated owner account and select **Admin**. T
 
 * **Block user** keeps the registration and prevents sign-in. Existing sessions fail server verification immediately. Open tabs check every minute while visible and when they return to the foreground or reconnect. Public endpoints, including the shared sensor feed, remain public.
 * **Unblock user** allows a fresh sign-in. Previous sessions stay invalid.
-* **Delete user** requires the owner's current password and an explicit confirmation. It permanently removes the registration from the active database, including contact details and the password hash. The email can be registered again with a new account ID. Shared sensor readings are unaffected.
+* **Delete user** requires the owner's current password and an explicit confirmation. It permanently removes the registration from the active database, including contact details, password hash, farms and recommendation history. The email can be registered again with a new account ID. Shared sensor readings are unaffected.
 
 The website cannot block, unblock or delete the configured owner. The server checks the owner ID, admin session and target account version on each change. If another tab has changed the account, review the refreshed list before trying again. The paired desktop viewer remains read-only.
 
-For existing databases the app adds `blocked` and `account_version` on startup if missing. For a restricted PostgreSQL application role, have the database owner apply [the migration](backend/migrations/account_management.sql) before deployment, substituting the actual role name. The application needs permission to delete registrations and to update just these two columns.
+For existing databases the app adds `blocked` and `account_version` on startup if missing. For a restricted PostgreSQL application role, have the database owner apply [the account management migration](backend/migrations/account_management.sql) before deployment, substituting the actual role name. Moderation needs permission to delete registrations and to update these two columns.
 
 To designate the owner, verify the account in the paired viewer and set `BHOOMI_ADMIN_USER_ID` on the backend to its exact account ID. Redeploy after changing this setting. Leave it unset to disable web admin access. Each database has separate account IDs. Neither the email address nor signup order determines who has access.
 

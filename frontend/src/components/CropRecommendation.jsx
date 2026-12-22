@@ -1,9 +1,8 @@
 import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
 import {
     LuArrowRight, LuCalendarDays, LuCheck, LuCloudSun, LuFlaskConical, LuMapPin, LuRadio, LuScanLine,
-    LuStore, LuTrendingUp,
+    LuStore, LuTrendingUp, LuHistory, LuLandPlot,
 } from 'react-icons/lu';
-import { API_URL } from '../config';
 import { getCurrentWeather } from '../currentWeather';
 import { PageHeading, Loading } from './Interface';
 import SoilCardScanner from './SoilCardScanner';
@@ -32,6 +31,55 @@ const tools = {
 function sensorValues(snapshot) {
     return Object.fromEntries(fields.filter(({ sensor }) => sensor && Number.isFinite(snapshot?.[sensor]))
         .map(({ key, sensor }) => [key, snapshot[sensor]]));
+}
+
+function fieldInputs(farm, season) {
+    // Start fresh each time so no reading from a different field carries over.
+    return {
+        Crop_Type: season, N: '', P: '', K: '', pH: '', rainfall: '', temperature: '',
+        Area_in_hectares: farm?.area_hectares ?? 1, ...sensorValues(farm),
+    };
+}
+
+function FarmPicker({ farmData, selected, onSelect, disabled, reused, hi }) {
+    const { farms, loading, error, onRefresh } = farmData;
+    const available = farms.filter(farm => !farm.archived);
+    const saved = selected && available.find(farm => farm.id === selected.id);
+    const changed = saved && ['location', 'area_hectares', 'nitrogen', 'phosphorus', 'potassium',
+        'ph', 'soil_test_date', 'irrigation'].some(key => saved[key] !== selected[key]);
+    return <section className="plan-farm panel" aria-labelledby="plan-farm-label">
+        <div>
+            <label className="crop-label" id="plan-farm-label" htmlFor="plan-farm">
+                <LuLandPlot />{hi ? 'सहेजा हुआ खेत' : 'Saved farm'}
+            </label>
+            <select className="plan-input" id="plan-farm" disabled={disabled || loading}
+                value={selected?.id || ''} onChange={event => onSelect(available.find(f => f.id === event.target.value))}>
+                <option value="">{hi ? 'बिना खेत चुने' : 'No farm selected'}</option>
+                {selected && !saved && <option value={selected.id} disabled>{selected.name}</option>}
+                {available.map(farm => <option key={farm.id} value={farm.id}>{farm.name} · {farm.location}</option>)}
+            </select>
+        </div>
+        <div className="plan-farm-info" role="status">
+            {loading ? (hi ? 'खेत लोड हो रहे हैं…' : 'Loading farms…') :
+                error ? <>{hi ? 'खेत लोड नहीं हुए।' : 'Could not load farms.'} <button type="button" onClick={onRefresh}>{hi?'फिर कोशिश करें':'Try again'}</button></> :
+                selected && !saved ? (hi ? 'यह खेत अब उपलब्ध नहीं है। दूसरा खेत चुनें या बिना खेत के जारी रखें।' :
+                    'This farm is unavailable. Choose a different farm or clear the selection.') :
+                changed ? <>{hi ? 'खेत का विवरण बदल गया है। नीचे पुराने मान हैं। ' :
+                    'The farm was edited. Your inputs still use earlier values. '}
+                    <button type="button" disabled={disabled} onClick={() => onSelect(saved)}>
+                        {hi ? 'नए मान भरें और मौसम के मान हटाएँ' : 'Reload farm and clear weather'}
+                    </button></> :
+                reused ? (hi ? 'पिछली सिफारिश के मान भरे गए हैं। मौसम और मिट्टी के मान जाँच लें।' :
+                    'Using historical inputs. Review the weather and soil readings before getting a new result.') :
+                selected ? <>
+                    {hi ? 'खेत का क्षेत्रफल और उपलब्ध मान भरे गए हैं।' : 'Area and available soil readings filled in.'}
+                    {selected.soil_test_date && <span> {hi ? 'मिट्टी की जाँच' : 'Soil test'} · <time dateTime={selected.soil_test_date}>{selected.soil_test_date}</time></span>}
+                </> : available.length ? (hi ? 'खेत चुनने पर क्षेत्रफल और मिट्टी के मान बदलेंगे और मौसम के मान हटेंगे।' :
+                    'Choosing a farm replaces the area and soil readings and clears the weather inputs.') :
+                    (hi ? 'खेत सहेजें या अपने मान नीचे भरें।' : 'Save a farm for quicker planning or enter your details below.')}
+        </div>
+        <a href="#farms" className="outline-button">{hi?'मेरे खेत':'My farms'}<LuArrowRight/></a>
+    </section>;
 }
 
 function focusPanel(id) {
@@ -64,6 +112,10 @@ const CropResult = memo(function CropResult({ result, t, hi, profitabilityOpen, 
         <section className="panel crop-results" id="plan-result" tabIndex={-1} aria-labelledby="crop-result">
             {changed && <p className="crop-notice mb-4" role="status">{hi ? 'विवरण बदले हैं। नई सिफारिश प्राप्त करें।' :
                 'Inputs changed. Get a new recommendation to update these results and planning tools.'}</p>}
+            {result.history_saved === true ?
+                <a className="plan-saved" href="#history"><LuHistory />{hi ? 'सहेजा गया · पिछली सिफारिशें देखें' : 'Saved · View history'}<LuArrowRight /></a> :
+                <p className="crop-notice mb-4" role="status">{hi ? 'यह सिफारिश इतिहास में सहेजी नहीं जा सकी।' :
+                    'This recommendation could not be saved to history.'}</p>}
             <div className="crop-feature">
                 <div>
                     <h2 id="crop-result" className="eyebrow">{hi ? 'सुझाई गई फसल' : 'Recommended crop'}</h2>
@@ -118,13 +170,14 @@ const CropResult = memo(function CropResult({ result, t, hi, profitabilityOpen, 
     );
 });
 
-function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onRecommendation, onCropHealth,
+function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onRecommendation, onCropHealth, farmData, start,
     t = {}, language, active = true, tool = '', setPage }) {
     const hi = language === 'hi';
-    const [form, setForm] = useState(() => ({
-        Crop_Type: sensorPrefill?.season || 'kharif', N: '', P: '', K: '', pH: '', rainfall: '', temperature: '',
-        Area_in_hectares: 1, ...sensorValues(sensorPrefill),
-    }));
+    const [selectedFarm, setSelectedFarm] = useState(start.farm);
+    const [reused, setReused] = useState(Boolean(start.record));
+    const [form, setForm] = useState(() => start.record?.inputs ?? {
+        ...fieldInputs(start.farm, sensorPrefill?.season || 'kharif'), ...sensorValues(sensorPrefill),
+    });
     const [appliedSnapshot, setAppliedSnapshot] = useState(sensorPrefill);
     const [lastPrefill, setLastPrefill] = useState(sensorPrefill);
     const [seasonEdited, setSeasonEdited] = useState(false);
@@ -134,7 +187,8 @@ function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onR
     const [sowingDistrict, setSowingDistrict] = useState(null);
     const [predictionError, setPredictionError] = useState('');
     const [predicting, setPredicting] = useState(false);
-    const [weatherCity, setWeatherCity] = useState(city);
+    const [cityOverride, setCityOverride] = useState(start.farm?.location);
+    const weatherCity = cityOverride ?? city;
     const [weatherLocations, setWeatherLocations] = useState([]);
     const [weatherLocationId, setWeatherLocationId] = useState('');
     const [weatherMessage, setWeatherMessage] = useState(null);
@@ -146,7 +200,7 @@ function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onR
     // A dashboard action sends a fresh object. Keep existing manual edits until the farmer chooses Quick fill.
     if (sensorPrefill !== lastPrefill) {
         setLastPrefill(sensorPrefill);
-        if (sensorPrefill && fields.every(({ key }) => key === 'Area_in_hectares' || form[key] === '')) {
+        if (!selectedFarm && sensorPrefill && fields.every(({ key }) => key === 'Area_in_hectares' || form[key] === '')) {
             setForm({ ...form, ...sensorValues(sensorPrefill), Crop_Type: seasonEdited ? form.Crop_Type : sensorPrefill.season || form.Crop_Type });
             setAppliedSnapshot(sensorPrefill);
         }
@@ -178,6 +232,23 @@ function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onR
         if (name === 'Crop_Type') setSeasonEdited(true);
         setPredictionError('');
     };
+
+    function selectFarm(farm) {
+        setSelectedFarm(farm);
+        setReused(false);
+        setPredictionError('');
+        setResult(null);
+        onRecommendation(null);
+        setProfitabilityOpen(false);
+        setSowingDistrict(null);
+        if (!farm) return; // Detach without losing any entered measurements.
+        setForm(fieldInputs(farm, form.Crop_Type));
+        setAppliedSnapshot(null);
+        setCityOverride(farm.location);
+        setWeatherLocations([]);
+        setWeatherLocationId('');
+        setWeatherMessage(null);
+    }
 
     const applySoilCard = (values) => {
         setForm((previous) => ({ ...previous, ...values }));
@@ -246,14 +317,12 @@ function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onR
         setPredicting(true);
         try {
             const inputs = Object.fromEntries(numericFields);
-            const response = await fetch(`${API_URL}/predict`, {
+            const data = await farmData.request('/predict', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ Crop_Type: form.Crop_Type, ...inputs }),
-                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
+                body: { Crop_Type: form.Crop_Type, ...inputs, farm_id: selectedFarm?.id },
+                signal: controller.signal,
             });
-            const data = await response.json().catch(() => null);
-            if (!response.ok || typeof data?.recommended_crop !== 'string' || !data.recommended_crop.trim()) {
+            if (typeof data?.recommended_crop !== 'string' || !data.recommended_crop.trim()) {
                 throw new Error(data?.error || 'Crop recommendations are temporarily unavailable.');
             }
             if (controller.signal.aborted) return;
@@ -263,6 +332,7 @@ function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onR
             if (tool === 'soil' && window.location.hash === '#soil') setPage?.('recommendation');
         } catch (requestError) {
             if (!controller.signal.aborted) {
+                if (selectedFarm && requestError.status === 404) farmData.onRefresh();
                 const message = requestError instanceof TypeError || requestError.name === 'TimeoutError'
                     ? 'Could not reach the prediction service. Try again.'
                     : requestError.message;
@@ -286,6 +356,8 @@ function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onR
         return !Number.isFinite(n) || n < field.min || n > field.max || (field.key === 'Area_in_hectares' && !n);
     };
     const completed = fields.filter(field => form[field.key] !== '' && !invalid(field)).length + 1;
+    const inactiveFarm = selectedFarm && !farmData.loading && !farmData.error &&
+        !farmData.farms.some(farm => farm.id === selectedFarm.id && !farm.archived);
 
     function input(key) {
         const field = fields.find(f => f.key === key);
@@ -311,7 +383,7 @@ function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onR
             <label htmlFor="recommendation-city" className="crop-label"><LuMapPin aria-hidden="true" />{hi ? 'मौसम के लिए शहर' : 'Weather lookup city'}</label>
             <div className="crop-lookup-row">
                 <input id="recommendation-city" value={weatherCity} onChange={(event) => {
-                    setWeatherCity(event.target.value);
+                    setCityOverride(event.target.value);
                     setWeatherLocations([]);
                     setWeatherLocationId('');
                     setWeatherMessage(null);
@@ -363,6 +435,8 @@ function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onR
                     target.scrollIntoView({ block: 'center' });
                 }}>{hi ? 'खेत का विवरण भरें' : 'Enter field details'}<LuArrowRight /></button>
             </div>}
+            <FarmPicker farmData={farmData} selected={selectedFarm} disabled={predicting || weatherLoading}
+                onSelect={selectFarm} reused={reused} hi={hi} />
             <div className={'crop-layout' + (result ? ' has-result' : '')}>
                 <section className="panel crop-fields" aria-labelledby="field-details">
                     <div className="crop-title">
@@ -380,6 +454,7 @@ function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onR
                                         <option value="kharif">{hi ? 'खरीफ' : 'Kharif'}</option>
                                         <option value="rabi">{hi ? 'रबी' : 'Rabi'}</option>
                                         <option value="zaid">{hi ? 'ज़ायद' : 'Zaid'}</option>
+                                        <option value="whole year">{hi ? 'पूरे वर्ष' : 'Whole year'}</option>
                                     </select>
                                 </label>
                                 {input('Area_in_hectares')}
@@ -395,8 +470,13 @@ function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onR
                             <p>{hi ? 'फसल के पूरे मौसम की कुल वर्षा भरें।' : 'Enter total rainfall for the growing season, in millimetres.'}</p>
                             <div className="crop-pair">{input('rainfall')}{input('temperature')}</div>
                         </div>
+                        <p className="plan-history-hint">{hi ? 'सिफारिश आपके निजी इतिहास में सहेजी जाएगी।' :
+                            'Your recommendation will be saved to your private history.'}</p>
                         {predictionError && <p role="alert" className="crop-notice mb-3">{predictionError}</p>}
-                        <button type="submit" disabled={predicting || weatherLoading} className="primary-button w-full">
+                        {inactiveFarm && <p role="alert" className="crop-notice mb-3">
+                            {hi ? 'ऊपर कोई सक्रिय खेत चुनें या बिना खेत के जारी रखें।' : 'Choose an active farm above or clear the selection.'}
+                        </p>}
+                        <button type="submit" disabled={predicting || weatherLoading || inactiveFarm} className="primary-button w-full">
                             {predicting ? (hi ? 'सिफारिश मिल रही है…' : 'Getting recommendation…') : t.getRecommendation || 'Recommend crop'}
                             <LuArrowRight />
                         </button>
@@ -445,7 +525,8 @@ function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onR
                 </div>}
                 <div id="tool-sowing" tabIndex={-1}>
                     <Suspense fallback={<Loading label={t.loading} />}>
-                        <SowingPlanner city={weatherCity} crops={suggestedCrops} initialLocation={plannerLocation} onDistrictSelected={setSowingDistrict} hi={hi} />
+                        <SowingPlanner city={weatherCity} crops={suggestedCrops} initialLocation={plannerLocation}
+                            initialIrrigation={selectedFarm?.irrigation} onDistrictSelected={setSowingDistrict} hi={hi} />
                     </Suspense>
                 </div>
                 <div id="tool-mandi" tabIndex={-1}>

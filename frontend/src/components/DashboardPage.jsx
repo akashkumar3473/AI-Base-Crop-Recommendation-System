@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { LuArrowRight, LuArrowUpRight, LuBell, LuCalendarDays, LuCloudSun, LuMessagesSquare, LuRadio, LuScanLine, LuScanText, LuSprout } from 'react-icons/lu';
+import { LuArrowRight, LuArrowUpRight, LuBell, LuCalendarDays, LuCloudSun, LuHistory, LuLandPlot, LuMessagesSquare, LuRadio, LuScanLine, LuScanText, LuSprout } from 'react-icons/lu';
 import SensorOverview from './SensorOverview';
 import RainwaterTank from './RainwaterTank';
 import RecentActivity from './RecentActivity';
@@ -31,9 +31,13 @@ export default function DashboardPage({ sensorData, tankLevel, sensorHistory = [
                 <div>
                     <p>{t.welcome}, {user.name.split(' ')[0]}</p>
                     <h2>{hi?'अगली फसल की योजना बनाएँ':'Plan your next crop'}</h2>
-                    <button className="primary-button" type="button" onClick={handleAnalyze}>
-                        {soilReady ? (hi?'सेंसर के मान भरें':'Use sensor readings') : t.getRecommendation}<LuArrowRight/>
-                    </button>
+                    <div className="banner-actions">
+                        <button className="primary-button" type="button" onClick={handleAnalyze}>
+                            {soilReady ? (hi?'सेंसर के मान भरें':'Use sensor readings') : t.getRecommendation}<LuArrowRight/>
+                        </button>
+                        <a href="#farms"><LuLandPlot/>{hi?'मेरे खेत':'My farms'}</a>
+                        <a href="#history"><LuHistory/>{hi?'पिछली सिफारिशें':'History'}</a>
+                    </div>
                 </div>
                 <button className="weather-jump" onClick={()=>setPage('weather')}>
                     <LuCloudSun/>

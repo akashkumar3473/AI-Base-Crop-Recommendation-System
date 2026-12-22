@@ -1,0 +1,29 @@
+.profile-grid {
+    display:grid; grid-template-columns:minmax(16rem, .8fr) minmax(0, 1.4fr);
+    gap:var(--gap); align-items:start; max-width:67rem; overflow-wrap:anywhere;
+}
+.profile-summary { padding:0; overflow:hidden }
+.profile-cover { height:clamp(6.5rem,11vw,10rem); background:var(--soft) var(--field-image) center 35%/cover }
+.profile-summary>div+div { padding:0 var(--pad) var(--pad) }
+.profile-initial {
+    display:grid; place-items:center; position:relative; height:4.5rem; width:4.5rem; margin:-2.25rem 0 .75rem;
+    color:var(--green); background:var(--tint); border-radius:50%; border:.25rem solid var(--surface);
+    font:750 1.85rem/1 var(--heading);
+}
+.profile-summary h2 { font-size:1.4rem; margin-bottom:.4rem }
+.profile-summary :is(p,dt), .profile-actions [role=status] {
+    display:flex; align-items:center; gap:.48rem; font-size:var(--small); color:var(--muted);
+}
+.profile-summary svg { flex:none }
+.profile-summary dl { border-top:1px solid var(--line); margin-top:1.25rem; padding-top:1.1rem; font-size:var(--small) }
+.profile-summary dt { font-weight:600; font-size:.82rem; margin-bottom:.35rem }
+#profile-city-note { margin-top:.4rem; font-size:.82rem; color:var(--muted) }
+.profile-grid [role=alert] { color:var(--danger); font-size:var(--small) }
+.profile-actions { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; margin-top:.4rem }
+.profile-actions [role=status] { color:var(--green); font-weight:600 }
+@media (max-width:650px) {
+    .profile-grid { grid-template-columns:minmax(0,1fr) }
+    .profile-cover { height:5rem }
+    .profile-initial { height:3.5rem; width:3.5rem; margin:-1.75rem 0 .5rem; font-size:1.5rem }
+    .profile-summary dl { margin-top:.8rem; padding-top:.75rem }
+}

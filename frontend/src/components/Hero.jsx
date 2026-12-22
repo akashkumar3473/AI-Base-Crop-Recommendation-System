@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
     LuBell, LuCalendarDays, LuChevronRight, LuCloudSun, LuEllipsis, LuLayoutDashboard, LuLogOut, LuMapPin,
     LuMessagesSquare, LuPanelLeftOpen, LuPanelLeftClose, LuRadio, LuScanLine, LuScanText, LuShieldCheck, LuSprout,
-    LuStore, LuTrendingUp, LuX,
+    LuStore, LuTrendingUp, LuX, LuHistory, LuLandPlot,
 } from 'react-icons/lu';
 import Brand from './Brand';
 import { Preferences } from './Interface';
@@ -37,6 +37,10 @@ export default function Hero({ setPage, currentPage, pageName, user, onLogout, t
         ['sensors', LuRadio, hi?'सेंसर निगरानी':'Sensor monitoring'],
         ['weather', LuCloudSun, t.weatherForecast],
     ];
+    const personal = [
+        ['farms', LuLandPlot, hi?'मेरे खेत':'My farms'],
+        ['history', LuHistory, hi?'पिछली सिफारिशें':'Recommendation history'],
+    ];
     const planning = [
         ['soil', LuScanText, hi?'मृदा स्वास्थ्य कार्ड':'Soil card scanner'],
         ['sowing', LuCalendarDays, hi?'बुवाई योजना':'Sowing planner'],
@@ -49,9 +53,16 @@ export default function Hero({ setPage, currentPage, pageName, user, onLogout, t
     const label = hi?'और विकल्प':'More';
     const toggle = collapsed ? (hi?'मेन्यू खोलें':'Expand sidebar') : (hi?'मेन्यू समेटें':'Collapse sidebar');
     const logout = <button type="button" aria-label={t.logout} title={t.logout} className="logout-button" onClick={onLogout}><LuLogOut /></button>;
+    const profileTitle = hi?'मेरी प्रोफ़ाइल':'My profile';
     const account = <div className="rail-account">
-        <span aria-hidden="true">{Array.from(user.name.trim())[0]?.toUpperCase()}</span>
-        <div><strong>{user.name}</strong><small>{user.city}</small></div>{logout}
+        <button type="button" className="profile-button" title={profileTitle}
+            aria-label={collapsed && !more ? profileTitle : undefined}
+            aria-current={currentPage === 'profile' ? 'page' : undefined}
+            onClick={() => {setMore(false); setPage('profile');}}>
+            <span aria-hidden="true">{Array.from(user.name.trim())[0]?.toUpperCase()}</span>
+            <span><strong>{user.name}</strong><small>{profileTitle}</small></span>
+            <LuChevronRight aria-hidden="true"/>
+        </button>{logout}
     </div>;
 
     function item(entry, compact = false) {
@@ -68,7 +79,7 @@ export default function Hero({ setPage, currentPage, pageName, user, onLogout, t
             <a href="#dashboard" aria-label="BhoomiSense" className="rail-brand"><Brand compact={collapsed}/></a>
             <nav aria-label={t.primaryNavigation}>
                 <p>{hi?'मेरा खेत':'Workspace'}</p>
-                {primary.map(entry=>item(entry))}
+                {[primary[0], personal[0], primary[1], personal[1], ...primary.slice(2)].map(entry=>item(entry))}
                 <p>{hi?'योजना':'Planning tools'}</p>
                 {planning.map(entry=>item(entry))}
                 <div className="rail-extra">
@@ -98,7 +109,7 @@ export default function Hero({ setPage, currentPage, pageName, user, onLogout, t
         </nav>
         {more && <MoreMenu label={label} closeLabel={hi?'बंद करें':'Close'} close={()=>setMore(false)}>
             <div className="more-grid">
-                {[...primary.slice(3),...planning,...(user.is_admin?[admin]:[])].map(entry=>item(entry))}
+                {[...personal,...primary.slice(3),...planning,...(user.is_admin?[admin]:[])].map(entry=>item(entry))}
             </div>
             {account}
         </MoreMenu>}

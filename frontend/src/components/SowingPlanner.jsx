@@ -77,12 +77,12 @@ function CropWeatherRisks({ cropRisks }) {
     );
 }
 
-function SowingPlanner({ city = '', crops, initialLocation, onDistrictSelected, hi = false }) {
+function SowingPlanner({ city = '', crops, initialLocation, initialIrrigation = 'uncertain', onDistrictSelected, hi = false }) {
     const [query, setQuery] = useState(city || initialLocation?.label || '');
     const [locations, setLocations] = useState(() => initialLocation ? [initialLocation] : []);
     const [locationId, setLocationId] = useState(() => initialLocation?.id || '');
     const [date, setDate] = useState(() => dateInputFormat.format(new Date()));
-    const [irrigation, setIrrigation] = useState('uncertain');
+    const [irrigation, setIrrigation] = useState(initialIrrigation);
     const [forecast, setForecast] = useState(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');

@@ -26,7 +26,7 @@ const labels = {
         explain: {
             block: 'This will end current sessions and prevent sign-in. You can unblock this account later.',
             unblock: 'This user will be able to sign in again with their existing password.',
-            delete: 'This permanently removes the registration and ends current sessions. The email can be registered again. This cannot be undone.',
+            delete: 'This permanently deletes the account, its farms and recommendation history, and ends current sessions. The email can be registered again. This cannot be undone.',
         },
         done: { block: 'User blocked', unblock: 'User unblocked', delete: 'Registration deleted' },
         saving: 'Saving…', ownerPassword: 'Your admin password', wrong: 'Incorrect admin password. Try again.',
@@ -52,7 +52,7 @@ const labels = {
         explain: {
             block: 'सभी मौजूदा सत्र खत्म हो जाएँगे और उपयोगकर्ता साइन इन नहीं कर सकेगा। आप बाद में अनब्लॉक कर सकते हैं।',
             unblock: 'उपयोगकर्ता अपने मौजूदा पासवर्ड से फिर साइन इन कर सकेगा।',
-            delete: 'पंजीकरण हमेशा के लिए हट जाएगा और सभी सत्र खत्म हो जाएँगे। इसी ईमेल से दोबारा पंजीकरण हो सकेगा। यह कार्रवाई वापस नहीं ली जा सकती।',
+            delete: 'खाता, उसके खेत और पिछली सिफारिशें हमेशा के लिए हट जाएँगी और सभी सत्र खत्म हो जाएँगे। इसी ईमेल से दोबारा पंजीकरण हो सकेगा। यह कार्रवाई वापस नहीं ली जा सकती।',
         },
         done: { block: 'उपयोगकर्ता ब्लॉक हुआ', unblock: 'उपयोगकर्ता अनब्लॉक हुआ', delete: 'पंजीकरण हटाया गया' },
         saving: 'सहेज रहे हैं…', ownerPassword: 'आपका एडमिन पासवर्ड', wrong: 'एडमिन पासवर्ड गलत है। फिर कोशिश करें।',

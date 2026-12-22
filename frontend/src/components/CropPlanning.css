@@ -7,6 +7,15 @@
 }
 .crop-plan .page-heading { margin: 0 }
 .crop-plan .panel { container-type: inline-size }
+.plan-farm { display:grid; align-items:center; gap:.85rem 1.5rem; grid-template-columns:minmax(12rem,1fr) minmax(0,1.35fr) auto }
+.plan-farm .crop-label,.plan-saved { display:flex; align-items:center; gap:.5rem; color:var(--green) }
+.plan-farm .crop-label svg,.plan-saved svg { font-size:1.12rem }
+.plan-farm-info,.plan-history-hint { font-size:var(--small); color:var(--muted) }
+.plan-farm-info button { font-weight:620; color:var(--green); text-decoration:underline }
+.plan-farm-info span { display:block; color:var(--green); font-weight:600 }
+.plan-saved { font-size:var(--small); font-weight:650; padding-block:.45rem; margin-bottom:.8rem; width:fit-content }
+.plan-saved:hover { text-decoration:underline }
+.plan-history-hint { font-size:.82rem; margin-bottom:.8rem }
 .crop-layout {
     display: grid;
     align-items: start;
@@ -101,6 +110,11 @@
 .crop-plan .forecast-strip dd { font-weight:620; color:var(--sky); font-variant-numeric:tabular-nums }
 @container plan (max-width: 50rem) {
     .crop-layout, .crop-layout.has-result { grid-template-columns:minmax(0,1fr); grid-template-areas: "imports" "fields" "outcome" }
+    .plan-farm { grid-template-columns:minmax(0,1fr) auto; align-items:end }
+    .plan-farm-info { grid-column:1/-1; grid-row:2 }
+}
+@container plan (max-width: 26rem) {
+    .plan-farm { grid-template-columns:minmax(0,1fr) }
 }
 @container (max-width: 36rem) {
     .crop-plan .crop-report-header { display:none }

@@ -11,21 +11,32 @@
 .nav-entry{width:100%;gap:.8rem;text-align:left;min-height:2.84rem;padding:.7rem .84rem;border-radius:.72rem;font-size:.868rem;font-weight:510;line-height:1.36}
 .app-rail .nav-entry{margin-bottom:.19rem;color:#e4f1e8}
 .nav-entry svg,.logout-button svg{width:1.19rem;height:1.19rem;stroke-width:1.8}
-.app-rail .nav-entry:hover,.app-rail .logout-button:hover{background:#ffffff14}
+.app-rail .nav-entry:hover,.app-rail .logout-button:hover,.app-rail .profile-button:is(:hover,[aria-current]){background:#ffffff14}
 .app-rail .nav-entry[aria-current=page],.app-rail .nav-entry[aria-expanded=true]{background:var(--accent);color:#143b29;font-weight:680}
 .rail-extra{border-top:1px solid #d7edd52b;padding-top:.8rem;margin-top:1.2rem}
 .rail-extra .nav-entry[aria-expanded=false] svg{color:var(--accent)}
-.rail-account{gap:.7rem;padding:1.05rem .2rem;border-top:1px solid #d7edd533}
-.rail-account>span{border-radius:50%;background:#d7eee0;color:#174331;display:grid;place-items:center;width:2.3rem;height:2.3rem;flex:none;font-weight:700}
-.rail-account>div{min-width:0;flex:1}
+.rail-account{gap:.3rem;padding:.75rem 0;border-top:1px solid #d7edd533}
+.profile-button{display:flex;align-items:center;gap:.65rem;flex:1;min-width:0;text-align:left;border-radius:.7rem;padding:.4rem}
+.profile-button>span:first-child{border-radius:50%;background:#d7eee0;color:#174331;display:grid;place-items:center;width:2.3rem;height:2.3rem;flex:none;font-weight:700}
+.profile-button>span+span{flex:1;min-width:0}
+.more-sheet .profile-button:is(:hover,[aria-current]){background:var(--tint)}
 .rail-account :is(strong,small),.bar-location span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 .rail-account strong{font-size:.86rem}
 .rail-account small{font-size:.78rem;opacity:.78}
 .logout-button{min-width:2.5rem;height:2.75rem;display:grid;place-items:center;border-radius:.6rem}
-.is-small .rail-account>div,.is-small .rail-account>span,.is-small nav p,.is-small .nav-entry span{display:none}
+.is-small .profile-button>:not(:first-child),.is-small nav p,.is-small .nav-entry span{display:none}
+.is-small .rail-account{flex-direction:column}
+.is-small .profile-button{flex:none}
 .is-small .rail-account,.is-small .nav-entry,.is-small .rail-brand{justify-content:center;padding-inline:0}
 .is-small .nav-entry{margin-bottom:.36rem}
-.is-small nav .nav-entry:nth-child(8){margin-top:1.15rem}
+.is-small nav p:not(:first-child)+button{margin-top:1.15rem}
+.app-rail nav p:not(:first-child){padding-top:1rem}
+@media(max-height:880px){
+    .app-rail .nav-entry{padding-block:.52rem;min-height:2.55rem;margin-bottom:.1rem}
+    .app-rail nav p,.app-rail nav p:not(:first-child){padding-block:.7rem .4rem}
+    .rail-extra{padding-top:.55rem;margin-top:.65rem}
+    .rail-brand{margin-bottom:0}
+}
 .app-bar{position:sticky;top:0;z-index:20;min-height:var(--bar);padding:0 var(--gutter);background:var(--surface);border-bottom:1px solid var(--line)}
 .app-bar .rail-toggle{margin-left:-.75rem;border:0}
 .bar-crumb,.bar-location{gap:.65rem;font-size:var(--small);font-weight:600}
