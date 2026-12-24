@@ -65,7 +65,7 @@ function HistoryDetails({ result, inputs, season, hi }) {
     </>;
 }
 
-function HistoryItem({ item, farm, hi, dateFormat, onReuse }) {
+function HistoryItem({ item, farm, hi, dateFormat, onCultivate, onReuse }) {
     const [expanded, setExpanded] = useState(false);
     const detailsId = useId();
     const result = item.result ?? {};
@@ -102,6 +102,12 @@ function HistoryItem({ item, farm, hi, dateFormat, onReuse }) {
                     {farm && savedFarm !== farm.name && <p>{hi ? 'खेत का वर्तमान नाम' : 'Current farm name'} · {farm.name}</p>}
                     {farm?.archived && <p>{hi ? 'यह खेत संग्रह में है। नई सिफारिश इससे नहीं जुड़ेगी।' :
                         'This farm is archived. The new recommendation will start without a linked farm.'}</p>}
+                    {hasText(result.recommended_crop) && !farm?.archived &&
+                        <button type="button" className="outline-button" onClick={() => onCultivate(farm, crop,
+                            Array.isArray(result.top_predictions) ? result.top_predictions.map(row => row?.crop).filter(hasText) : [],
+                            inputs.Area_in_hectares)}>
+                            {hi ? 'खेती शुरू करें' : 'Start cultivation'}
+                        </button>}
                     {usable ? <button type="button" className="primary-button" disabled={Boolean(item.farm_id && !farm)}
                         onClick={() => onReuse(item)}>{hi ? 'इन्हीं मानों से फिर शुरू करें' : 'Reuse inputs'}<LuArrowRight aria-hidden="true" />
                     </button> : <p>{hi ? 'सभी मान उपलब्ध नहीं हैं। नई सिफारिश लें।' :
@@ -112,7 +118,7 @@ function HistoryItem({ item, farm, hi, dateFormat, onReuse }) {
     );
 }
 
-function HistoryResults({ request, hi, farmId, farms, onReuse, onClear }) {
+function HistoryResults({ request, hi, farmId, farms, onCultivate, onReuse, onClear }) {
     const [page, setPage] = useState(1);
     const [attempt, setAttempt] = useState(0);
     const [data, setData] = useState(null);
@@ -163,7 +169,7 @@ function HistoryResults({ request, hi, farmId, farms, onReuse, onClear }) {
             </section> : <>
                 <p role="status">{hi ? data.total + (data.total === 1 ? ' सिफारिश' : ' सिफारिशें') + ' · सबसे नई पहले' :
                     data.total + (data.total === 1 ? ' recommendation' : ' recommendations') + ' · Newest first'}</p>
-                {data.items.map(item => <HistoryItem key={item.id} {...{ item, hi, dateFormat, onReuse }}
+                {data.items.map(item => <HistoryItem key={item.id} {...{ item, hi, dateFormat, onCultivate, onReuse }}
                     farm={farms.find(farm => farm.id === item.farm_id)} />)}
                 {pages > 1 && <nav aria-label={hi ? 'सिफारिशों के पृष्ठ' : 'Recommendation pages'}>
                     <button className="outline-button" disabled={page <= 1} onClick={() => goTo(page - 1)}>
@@ -178,7 +184,7 @@ function HistoryResults({ request, hi, farmId, farms, onReuse, onClear }) {
     </div>;
 }
 
-export default function HistoryPage({ language, request, farms, loading, error, onRefresh, initialFarmId, onReuse, onRecommend }) {
+export default function HistoryPage({ language, request, farms, loading, error, onRefresh, initialFarmId, onCultivate, onReuse, onRecommend }) {
     const hi = language === 'hi';
     const [farmId, setFarmId] = useState(initialFarmId || '');
     return <>
@@ -202,6 +208,6 @@ export default function HistoryPage({ language, request, farms, loading, error, 
                 <button className="outline-button" onClick={onRefresh}>{hi ? 'फिर कोशिश करें' : 'Retry farms'}</button>
             </>}
         </div>
-        <HistoryResults key={farmId} {...{ request, hi, farmId, farms, onReuse }} onClear={() => setFarmId('')} />
+        <HistoryResults key={farmId} {...{ request, hi, farmId, farms, onCultivate, onReuse }} onClear={() => setFarmId('')} />
     </>;
 }

@@ -104,7 +104,7 @@ function asPercent(value) {
     return parseFloat(value) <= 100 ? value : null;
 }
 
-const CropResult = memo(function CropResult({ result, t, hi, profitabilityOpen, onOpenProfitability, onCropHealth, changed }) {
+const CropResult = memo(function CropResult({ onCultivate, result, t, hi, profitabilityOpen, onOpenProfitability, onCropHealth, changed }) {
     const { recommended_crop: crop, confidence, top_predictions: suggestions,
         predictions: yieldPredictions, fertilizer_recommendation: fertilizers } = result;
 
@@ -155,6 +155,9 @@ const CropResult = memo(function CropResult({ result, t, hi, profitabilityOpen, 
                 </div>
             )}
             <div className="crop-actions">
+                <button className="primary-button" type="button" onClick={onCultivate}>
+                    <LuCalendarDays />{hi ? 'खेती शुरू करें' : 'Start cultivation'}
+                </button>
                 <a href="#sowing" className="outline-button"><LuCalendarDays />{hi ? 'बुवाई योजना' : 'Plan sowing'}</a>
                 <a href="#mandi" className="outline-button"><LuStore />{hi ? 'मंडी भाव' : 'Mandi prices'}</a>
                 <button type="button" aria-expanded={profitabilityOpen}
@@ -170,7 +173,7 @@ const CropResult = memo(function CropResult({ result, t, hi, profitabilityOpen, 
     );
 });
 
-function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onRecommendation, onCropHealth, farmData, start,
+function CropRecommendation({ onCultivate, city = '', weather, sensorPrefill, sensorData, onRecommendation, onCropHealth, farmData, start,
     t = {}, language, active = true, tool = '', setPage }) {
     const hi = language === 'hi';
     const [selectedFarm, setSelectedFarm] = useState(start.farm);
@@ -504,6 +507,7 @@ function CropRecommendation({ city = '', weather, sensorPrefill, sensorData, onR
                 <div className="crop-outcome">
                     {result ? <CropResult result={result} t={t} hi={hi} profitabilityOpen={showProfitability}
                         changed={Object.keys(result.inputs).some(key => String(form[key]) !== String(result.inputs[key]))}
+                        onCultivate={() => onCultivate(selectedFarm, result.recommended_crop, suggestedCrops, result.fieldAreaHectares)}
                         onOpenProfitability={openProfitability} onCropHealth={onCropHealth} /> :
                         predicting ? <Loading label={hi ? 'फसलों की तुलना हो रही है' : 'Comparing suitable crops'} /> :
                         <div className="crop-feature crop-guide">

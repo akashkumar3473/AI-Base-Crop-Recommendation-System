@@ -434,6 +434,19 @@ Flask [verifies the Google ID token](https://developers.google.com/identity/gsi/
 
 For a future hosted release, first have the database owner review and apply [the Google account migration](backend/migrations/google_identities.sql) after approval, with the backend role substituted for `bhoomi_api`. It creates an empty link table and grants only read and insert access. Add the exact HTTPS frontend origin (currently `https://ai-base-crop-recommendation-system-swart.vercel.app`) to the production web client, configure branding and audience for the intended users, then set `GOOGLE_CLIENT_ID` on the backend. Use the frontend origin without a path or hash. Removing the setting hides Google sign-in and preserves existing links, but Google-only users will need it restored to sign in.
 
+### Crop calendar and daily tasks (Phase 2A)
+
+1. Open **My farms** and add or select an active farm. Choose **Start cultivation** on the farm, a new crop result, or **Recommendation history → View details**. On mobile the **Crop calendar** is under **More**.
+2. Check the farm, area in hectares, crop, variety, sowing date and days to harvest. The crop field also accepts names outside the suggestions. Choose **Create calendar**. Farm and recommendation records are left intact.
+3. In **Daily tasks**, review every active farm's open tasks through today or switch to the next seven days. Tick a task to complete it and untick to reopen. Dates use India Standard Time. Pick a date on the monthly calendar to see that day's tasks or add your own for today or later.
+4. In **Growth tracker**, use **Log growth** to record an observed stage and an optional note from sowing through today. The progress bar measures time only. **End cycle** requires confirmation, stops reminders and preserves a read-only record. Archiving a farm pauses its reminders and edits until restored.
+
+Example using sample dates: maize sown on 15 June 2027 with a 125-day duration gives an estimated 18 October 2027 harvest. The actual date depends on variety and conditions. The calendar schedules checks, not automatic instructions to irrigate, spray, fertilize or harvest. It skips reminders that predate calendar creation. Scouting and moisture reminders recur every seven days, or every 30 days for cycles longer than a year.
+
+Suggested durations are rounded midpoints of the indicative ranges in [FAO training manual 3, tables 6–7](https://www.fao.org/4/s2022e/s2022e07.htm). Adjust them using seed information and local advice. Maize means grain maize. Within supported ranges, stage dates interpolate between FAO examples. Rice uses an illustrative tropical pattern with about 35 reproductive days and 30 ripening days, based on [PhilRice, figure 2.6](https://www.philrice.gov.ph/wp-content/uploads/2023/05/Rice-Breeding-Manual_May-2023.pdf#page=41). For other crops or durations outside the reference range, enter a duration and record stages manually. No sensor or weather readings are used to infer growth.
+
+SQLite creates the three missing tables at startup. For PostgreSQL, the separately approved database owner migration is [cultivation.sql](backend/migrations/cultivation.sql), after the farm workspace migration. Review the runtime role name before applying. The application does not create these tables on Neon. Run backend tests with `python -m unittest discover -s backend/tests` from the repository root and date tests with `node --test tests/calendar.test.mjs` from `frontend`.
+
 ### My farms, profile and recommendation history
 
 Sign in to use your personal workspace. On a phone, open **More** for the farm list, history and account controls.

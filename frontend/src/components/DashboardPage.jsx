@@ -36,6 +36,7 @@ export default function DashboardPage({ sensorData, tankLevel, sensorHistory = [
                             {soilReady ? (hi?'सेंसर के मान भरें':'Use sensor readings') : t.getRecommendation}<LuArrowRight/>
                         </button>
                         <a href="#farms"><LuLandPlot/>{hi?'मेरे खेत':'My farms'}</a>
+                        <a href="#calendar"><LuCalendarDays/>{hi?'फसल कैलेंडर':'Crop calendar'}</a>
                         <a href="#history"><LuHistory/>{hi?'पिछली सिफारिशें':'History'}</a>
                     </div>
                 </div>

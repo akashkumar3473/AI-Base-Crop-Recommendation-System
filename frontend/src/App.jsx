@@ -17,6 +17,7 @@ const CropRecommendation = lazy(() => import('./components/CropRecommendation'))
 const CropHealthCheck = lazy(() => import('./components/CropHealthCheck'));
 const WeatherForecast = lazy(() => import('./components/WeatherForecast'));
 const AdminDashboard = lazy(() => import('./components/AdminDashboard'));
+const Cultivation = lazy(() => import('./components/Cultivation'));
 const MyFarms = lazy(() => import('./components/MyFarms'));
 const ProfilePage = lazy(() => import('./components/ProfilePage'));
 const HistoryPage = lazy(() => import('./components/HistoryPage'));
@@ -43,7 +44,7 @@ function verifySession(token, signal) {
     });
 }
 
-const routeNames = ['dashboard','sensors','recommendation','crop-health','notifications','weather','admin','farms','profile','history'];
+const routeNames = ['dashboard','sensors','recommendation','crop-health','notifications','weather','admin','farms','calendar','profile','history'];
 const tools = ['soil', 'sowing', 'mandi', 'roi'];
 
 function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage, theme, setTheme, onLogout, onProfile, t, route }) {
@@ -53,14 +54,16 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
     const [chatUsed, setChatUsed] = useState(false);
     const [plannerUsed, setPlannerUsed] = useState(page === 'recommendation');
     const [plannerStart, setPlannerStart] = useState({ key: 0 });
+    const [seed, setSeed] = useState(null);
     const [historyFarm, setHistoryFarm] = useState('');
-    const farmData = useFarmWorkspace(authToken, onLogout, ['farms','history','recommendation'].includes(page));
+    const farmData = useFarmWorkspace(authToken, onLogout, ['farms','calendar','history','recommendation'].includes(page));
     const [refresh, setRefresh] = useState(0);
     const monitoring = page === 'dashboard' || page === 'sensors';
     const hi = language === 'hi';
     const pageName = {
         dashboard:t.heroTitle, sensors:hi?'सेंसर निगरानी':'Sensor monitoring', recommendation:t.cropRecommendation,
         'crop-health':t.cropHealth, notifications:t.notifications, weather:t.weatherForecast, admin:hi?'एडमिन':'Admin',
+        calendar:hi?'फसल कैलेंडर':'Crop calendar',
         farms:hi?'मेरे खेत':'My farms', profile:hi?'मेरी प्रोफ़ाइल':'My profile', history:hi?'पिछली सिफारिशें':'Recommendation history',
     }[page];
     useEffect(() => {
@@ -199,6 +202,11 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
         startPlan(farm, record);
     }
 
+    function onCultivate(farm, crop, choices = [], area) {
+        setSeed({farmId: farm?.id, crop, choices, area});
+        navigate('calendar');
+    }
+
     function openHistory(farmId) {
         setHistoryFarm(farmId);
         navigate('history');
@@ -222,10 +230,11 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
         weather={weather} user={user} stale={stale} onRetry={() => {setSensorStatus('loading');setRefresh(n => n + 1);}} monitoringOnly={page === 'sensors'}
         prediction={latestPrediction} />;
     const pages = {
-        farms: <MyFarms language={language} user={user} {...farmData}
+        calendar: <Cultivation hi={hi} {...farmData} seed={seed} clearSeed={() => setSeed(null)} />,
+        farms: <MyFarms onCultivate={onCultivate} language={language} user={user} {...farmData}
             onRecommend={farm => startPlan(farm)} onHistory={openHistory} />,
         profile: <ProfilePage language={language} request={farmData.request} onProfile={onProfile} />,
-        history: <HistoryPage language={language} {...farmData}
+        history: <HistoryPage onCultivate={onCultivate} language={language} {...farmData}
             initialFarmId={historyFarm} onReuse={reuseInputs} onRecommend={() => startPlan()} />,
         admin: user.is_admin && <AdminDashboard authToken={authToken} admin={admin}
             setAdmin={setAdmin} user={user} language={language} onLogout={onLogout} />,
@@ -246,7 +255,7 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
                 </div>}
                 {(plannerUsed || page === 'recommendation') && <div hidden={page !== 'recommendation'}>
                     <Suspense fallback={<Loading label={t.loading} />}>
-                        <CropRecommendation key={plannerStart.key} start={plannerStart} farmData={farmData}
+                        <CropRecommendation onCultivate={onCultivate} key={plannerStart.key} start={plannerStart} farmData={farmData}
                             setPage={navigate} sensorPrefill={sensorPrefill} language={language}
                             sensorData={sensorStatus === 'ready' && !stale ? sensorData : null} tool={tool} active={page === 'recommendation'}
                             city={city} weather={weather} t={t} onRecommendation={setLatestPrediction} onCropHealth={openCropHealth} />

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
     LuBell, LuCalendarDays, LuChevronRight, LuCloudSun, LuEllipsis, LuLayoutDashboard, LuLogOut, LuMapPin,
     LuMessagesSquare, LuPanelLeftOpen, LuPanelLeftClose, LuRadio, LuScanLine, LuScanText, LuShieldCheck, LuSprout,
-    LuStore, LuTrendingUp, LuX, LuHistory, LuLandPlot,
+    LuCalendarCheck, LuStore, LuTrendingUp, LuX, LuHistory, LuLandPlot,
 } from 'react-icons/lu';
 import Brand from './Brand';
 import { Preferences } from './Interface';
@@ -39,6 +39,7 @@ export default function Hero({ setPage, currentPage, pageName, user, onLogout, t
     ];
     const personal = [
         ['farms', LuLandPlot, hi?'मेरे खेत':'My farms'],
+        ['calendar', LuCalendarCheck, hi?'फसल कैलेंडर':'Crop calendar'],
         ['history', LuHistory, hi?'पिछली सिफारिशें':'Recommendation history'],
     ];
     const planning = [
@@ -79,7 +80,7 @@ export default function Hero({ setPage, currentPage, pageName, user, onLogout, t
             <a href="#dashboard" aria-label="BhoomiSense" className="rail-brand"><Brand compact={collapsed}/></a>
             <nav aria-label={t.primaryNavigation}>
                 <p>{hi?'मेरा खेत':'Workspace'}</p>
-                {[primary[0], personal[0], primary[1], personal[1], ...primary.slice(2)].map(entry=>item(entry))}
+                {[primary[0], personal[0], primary[1], ...personal.slice(1), ...primary.slice(2)].map(entry=>item(entry))}
                 <p>{hi?'योजना':'Planning tools'}</p>
                 {planning.map(entry=>item(entry))}
                 <div className="rail-extra">

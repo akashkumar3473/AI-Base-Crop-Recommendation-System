@@ -64,6 +64,45 @@ farms = Table(
 )
 farm_fields = tuple(col for col in farms.c if col.name != "owner_id")
 
+cycles = Table(
+    "bhoomi_crop_cycles", metadata,
+    Column("owner_id", String(32), primary_key=True),
+    Column("id", String(32), primary_key=True),
+    Column("farm_id", String(32), nullable=False),
+    Column("crop", String(80), nullable=False),
+    Column("variety", String(80), nullable=False),
+    Column("area_hectares", Float, nullable=False),
+    Column("irrigation", String(12), nullable=False),
+    Column("sown", String(10), nullable=False),
+    Column("days", Integer, nullable=False),
+    Column("finished", String(10)),
+    ForeignKeyConstraint(["owner_id", "farm_id"], [farms.c.owner_id, farms.c.id], ondelete="CASCADE"),
+    CheckConstraint("days BETWEEN 7 AND 3650 AND area_hectares > 0"),
+)
+Index("uq_open_crop", cycles.c.owner_id, cycles.c.farm_id, cycles.c.crop, cycles.c.sown,
+      unique=True, sqlite_where=cycles.c.finished.is_(None), postgresql_where=cycles.c.finished.is_(None))
+
+
+def cycle_entries(name, *fields):
+    return Table(
+        name, metadata,
+        Column("owner_id", String(32), primary_key=True),
+        Column("cycle_id", String(32), primary_key=True),
+        Column("id", String(32), primary_key=True),
+        Column("day", String(10), nullable=False),
+        *fields,
+        ForeignKeyConstraint(["owner_id", "cycle_id"], [cycles.c.owner_id, cycles.c.id], ondelete="CASCADE"),
+    )
+
+
+farm_tasks = cycle_entries(
+    "bhoomi_farm_tasks", Column("kind", String(32), nullable=False),
+    Column("title", String(160), nullable=False), Column("done", String(10)),
+)
+growth = cycle_entries(
+    "bhoomi_growth", Column("stage", String(32), nullable=False), Column("note", String(500), nullable=False),
+)
+
 recommendations = Table(
     "bhoomi_recommendations", metadata,
     Column("id", String(32), primary_key=True),

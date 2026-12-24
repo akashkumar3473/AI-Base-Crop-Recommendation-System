@@ -63,6 +63,7 @@
     .bar-location{display:none}
 }
 @media(max-width:900px){
+    .farm-app { transition:none }
     .app-rail,.app-bar .rail-toggle,.bar-crumb{display:none}
     .farm-app,.farm-app:has(.app-rail.is-small){--rail:0px;--bar:4.25rem;--bottom:calc(4.5rem + env(safe-area-inset-bottom,0px));padding-bottom:var(--bottom)}
     .bar-logo{display:flex}

@@ -5,7 +5,7 @@ import runpy
 import sqlite3
 import unittest
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -77,6 +77,81 @@ class FarmWorkspaceTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("no-store", response.headers["Cache-Control"])
         return response.json
+
+    def plan(self, **fields):
+        return self.client.post("/api/cycles", headers=self.auth, json=dict(self.seed, **fields))
+
+    def start_calendar(self, **fields):
+        response = self.client.get("/api/cycles", headers=self.auth)
+        self.assertIn("no-store", response.headers["Cache-Control"])
+        self.today = response.json["today"]
+        self.seed = dict(farm_id=self.create_farm()["id"], crop="Maize", days=125, sown=self.today)
+        result = self.plan(**fields)
+        self.assertEqual(result.status_code, 201, result.json)
+        cycle = result.json["cycle"]
+        self.path_api = "/api/cycles/" + cycle["id"]
+        return cycle
+
+    def test_calendar_tasks_observations_restart_and_finish(self):
+        cycle = self.start_calendar()
+        self.assertEqual([s["name"] for s in cycle["stages"]], ["initial", "development", "mid", "late"])
+        self.assertEqual(cycle["target"], (date.fromisoformat(self.today) + timedelta(days=125)).isoformat())
+        self.assertEqual(self.plan().status_code, 409)
+        sow = next(t for t in cycle["tasks"] if t["kind"] == "sow")
+        task_url = self.path_api + "/tasks/" + sow["id"]
+        for done in [True, False, True]:
+            updated = self.client.patch(task_url, headers=self.auth, json={"done": done}).json["cycle"]
+            self.assertEqual(next(t["done"] for t in updated["tasks"] if t["kind"] == "sow"),
+                             self.today if done else None)
+        for path, entry in [("tasks", dict(day=self.today, title="Walk perimeter")),
+                            ("observations", dict(day=self.today, stage="sown", note="First row"))]:
+            result = self.client.post(self.path_api + "/" + path, headers=self.auth, json=entry)
+            self.assertEqual(result.status_code, 200, result.json)
+        self.start_app()
+        saved = self.client.get("/api/cycles", headers=self.auth).json["cycles"][0]
+        self.assertEqual(saved["observations"][0]["note"], "First row")
+        self.assertTrue(any(t["title"] == "Walk perimeter" for t in saved["tasks"]))
+        self.assertTrue(any(t["done"] == self.today for t in saved["tasks"]))
+        self.assertEqual(self.client.post(self.path_api + "/finish", headers=self.auth,
+                                          json={"confirm": True}).json["cycle"]["finished"], self.today)
+        self.assertEqual(self.client.patch(task_url, headers=self.auth, json={"done": False}).status_code, 409)
+
+    def test_calendar_isolation_validation_archive_and_cascade(self):
+        cycle = self.start_calendar()
+        other = bearer(self.register(OTHER))
+        self.assertEqual(self.client.get("/api/cycles", headers=other).json["cycles"], [])
+        self.assertEqual(self.client.post("/api/cycles", headers=other, json=self.seed).status_code, 404)
+        for change in [dict(days=True), dict(days=3651), dict(sown="2025-02-30"), dict(crop=" "),
+                       dict(area_hectares=1.26), dict(owner_id="spoof")]:
+            self.assertEqual(self.plan(**change).status_code, 400)
+        task = self.path_api + "/tasks/" + cycle["tasks"][0]["id"]
+        self.assertEqual(self.client.patch(task, headers=other, json={"done": True}).status_code, 404)
+        self.assertEqual(self.client.patch(task, headers=self.auth, json={"done": 1}).status_code, 400)
+        self.assertEqual(self.client.post(self.path_api + "/observations", headers=self.auth,
+                                          json={"day": "2200-01-01", "stage": "ready"}).status_code, 400)
+        self.client.patch("/api/farms/" + cycle["farm_id"], headers=self.auth, json={"archived": True})
+        self.assertEqual(self.plan(crop="Wheat").status_code, 404)
+        self.assertEqual(self.client.patch(task, headers=self.auth, json={"done": True}).status_code, 409)
+        owner = self.db.login_record(OTHER["email"])["id"]
+        farmer = self.db.login_record(FARMER["email"])["id"]
+        self.assertEqual(self.db.manage_user(owner, farmer, "delete", 0), "ok")
+        with closing(sqlite3.connect(self.path)) as conn:
+            for table in ("bhoomi_crop_cycles", "bhoomi_farm_tasks", "bhoomi_growth"):
+                self.assertEqual(conn.execute("select count(*) from " + table).fetchone()[0], 0)
+
+    def test_calendar_past_future_rainfed_and_custom_crops(self):
+        from backend.cultivation import calendar, milestones
+        self.assertEqual(milestones("Paddy", 115), [("vegetative", 0), ("reproductive", 50), ("ripening", 85)])
+        self.assertEqual(milestones("Rice", 200), [])
+        now = date(2028, 2, 29)
+        past = list(calendar("Rice", now - timedelta(days=30), 110, "unavailable", now))
+        self.assertTrue(all(task["day"] >= now.isoformat() for task in past))
+        self.assertTrue({"baseline", "rain", "harvest"} <= {task["kind"] for task in past})
+        from backend.cultivation import today
+        sowing = today() + timedelta(days=30)
+        future = self.start_calendar(crop="Local bean", days=80, sown=sowing.isoformat())
+        self.assertEqual(future["stages"], [])
+        self.assertEqual(future["tasks"][0]["day"], (sowing - timedelta(days=7)).isoformat())
 
     def test_profile_updates_only_contact_details_and_survives_login(self):
         profile = self.client.get("/api/profile", headers=self.auth)
@@ -268,9 +343,9 @@ class FarmWorkspaceTests(unittest.TestCase):
         farmer = self.db.login_record(FARMER["email"])["id"]
 
         def check_denied(headers):
-            for route in ("/api/profile", "/api/farms", "/api/recommendations"):
+            for route in ("/api/profile", "/api/farms", "/api/recommendations", "/api/cycles"):
                 self.assertIn(self.client.get(route, headers=headers).status_code, (401, 403))
-            for route, body in (("/api/farms", FARM), ("/predict", dict(INPUTS, farm_id=farm_id))):
+            for route, body in (("/api/cycles", {}), ("/api/farms", FARM), ("/predict", dict(INPUTS, farm_id=farm_id))):
                 response = self.client.post(route, json=body, headers=headers)
                 self.assertIn(response.status_code, (401, 403))
             for route in ("/api/profile", "/api/farms/" + farm_id):

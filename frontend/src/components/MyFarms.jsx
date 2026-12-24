@@ -155,7 +155,7 @@ function FarmEditor({ farm, city, hi, onClose, onSave, pending, failure }) {
     );
 }
 
-function FarmCard({ farm, hi, pending, onEdit, onArchive, onRecommend, onHistory }) {
+function FarmCard({ onCultivate, farm, hi, pending, onEdit, onArchive, onRecommend, onHistory }) {
     const edit = hi ? 'खेत संपादित करें' : 'Edit farm';
     const archive = hi ? 'खेत संग्रह में रखें' : 'Archive farm';
     const date = new Date(farm.soil_test_date + 'T00:00:00Z');
@@ -211,6 +211,10 @@ function FarmCard({ farm, hi, pending, onEdit, onArchive, onRecommend, onHistory
                         <LuSprout aria-hidden="true" />{hi ? 'फसल की सिफारिश लें' : 'Get recommendation'}
                     </button>
                 )}
+                {!farm.archived && <button type="button" className="outline-button" disabled={pending}
+                    onClick={() => onCultivate(farm, farm.current_crop)}>
+                    <LuPlus aria-hidden="true" />{hi ? 'खेती शुरू करें' : 'Start cultivation'}
+                </button>}
                 <button type="button" className="outline-button" onClick={() => onHistory(farm.id)}>
                     <LuHistory aria-hidden="true" />{hi ? 'इतिहास देखें' : 'View history'}
                 </button>
@@ -219,7 +223,7 @@ function FarmCard({ farm, hi, pending, onEdit, onArchive, onRecommend, onHistory
     );
 }
 
-export default function MyFarms({ language, user, farms, loading, error, onRefresh, onRecommend, onHistory, request }) {
+export default function MyFarms({ onCultivate, language, user, farms, loading, error, onRefresh, onRecommend, onHistory, request }) {
     const hi = language === 'hi';
     const [archived, setArchived] = useState(false);
     const [editor, setEditor] = useState(null);
@@ -314,7 +318,7 @@ export default function MyFarms({ language, user, farms, loading, error, onRefre
                                 : (hi ? 'नया खेत जोड़ें या संग्रह से कोई खेत बहाल करें।' : 'Add a farm or restore one from Archived.')}
                         </p>}
                         <div className="farm-grid">
-                            {visible.map(farm => <FarmCard key={farm.id} farm={farm} hi={hi} pending={pending}
+                            {visible.map(farm => <FarmCard onCultivate={onCultivate} key={farm.id} farm={farm} hi={hi} pending={pending}
                                 onRecommend={onRecommend} onHistory={onHistory} onEdit={edit}
                                 onArchive={item => save(item.id, { archived: !item.archived })} />)}
                         </div>

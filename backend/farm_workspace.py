@@ -134,6 +134,11 @@ class FarmWorkspace:
                 return _farm_missing()
             return jsonify(db.recommendations(user[0], farm_id, int(page), PAGE_SIZE))
 
+        if __package__:
+            from .cultivation import register_cultivation
+        else:
+            from cultivation import register_cultivation
+        register_cultivation(routes, private, db)
         app.register_blueprint(routes)
 
     def identity(self):
