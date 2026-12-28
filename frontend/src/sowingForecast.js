@@ -5,7 +5,8 @@ export async function getSowingForecast(location, signal) {
     const params = new URLSearchParams({
         latitude: location.latitude,
         longitude: location.longitude,
-        daily: 'rain_sum,showers_sum,temperature_2m_max,temperature_2m_min,weather_code',
+        daily: 'rain_sum,showers_sum,temperature_2m_max,temperature_2m_min,weather_code,wind_speed_10m_max',
+        wind_speed_unit: 'kmh',
         timezone: 'Asia/Kolkata',
         forecast_days: 7,
     });
@@ -20,8 +21,10 @@ export async function getSowingForecast(location, signal) {
         const min = daily.temperature_2m_min?.[index];
         const max = daily.temperature_2m_max?.[index];
         const code = daily.weather_code?.[index];
+        const wind = daily.wind_speed_10m_max?.[index];
         return {
             date,
+            wind: Number.isFinite(wind) && wind >= 0 ? wind : null,
             rainMm: Number.isFinite(rain) && rain >= 0 && Number.isFinite(showers) && showers >= 0
                 ? Math.round((rain + showers) * 10) / 10
                 : null,

@@ -29,11 +29,13 @@ export function useFarmWorkspace(token, onLogout, needsFarms) {
         return data;
     }, [token, onLogout]);
 
-    const refreshFarms = useCallback(() => setVersion(n => n + 1), []);
+    const refreshFarms = useCallback((background=false) => {
+        if (background !== true) setStatus('loading');
+        setVersion(n => n + 1);
+    }, []);
     useEffect(() => {
         if (!needsFarms) return;
         const controller = new AbortController();
-        setStatus('loading');
         request('/api/farms', { signal: controller.signal }).then(data => {
             if (controller.signal.aborted) return;
             if (!Array.isArray(data.farms)) throw new Error('Invalid farm list');

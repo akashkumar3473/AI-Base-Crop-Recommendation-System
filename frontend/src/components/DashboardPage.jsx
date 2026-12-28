@@ -9,7 +9,7 @@ import './Dashboard.css';
 const DetailedSensorChart = lazy(() => import('./DetailedSensorChart'));
 
 export default function DashboardPage({ sensorData, tankLevel, sensorHistory = [], sensorStatus, handleAnalyze, setPage, t,
-    language, weather, user, onRetry, monitoringOnly, prediction, stale }) {
+    language, weather, user, onRetry, monitoringOnly, prediction, stale, alerts }) {
     const hi = language === 'hi';
     const soilReady = sensorStatus === 'ready' && !stale
         && ['nitrogen', 'phosphorus', 'potassium', 'ph', 'temperature'].every(key => Number.isFinite(sensorData?.[key]));
@@ -46,6 +46,14 @@ export default function DashboardPage({ sensorData, tankLevel, sensorHistory = [
                     <LuArrowUpRight size={16}/>
                 </button>
             </section>
+            <a href="#notifications" className="panel flex items-center gap-3">
+                <LuBell aria-hidden="true"/>
+                <div className="min-w-0 break-words grow">
+                    <strong>{hi?'मौसम अलर्ट और सिंचाई सलाह':'Weather alerts & irrigation'}</strong>
+                    <p className="text-sm">{alerts.unread ? t.unread+' '+alerts.unread+' · '+alerts.notices.find(n=>!n.read).title :
+                        (hi?'खेतों के पूर्वानुमान और दैनिक कार्य देखें':'Review farm forecasts and daily tasks')}</p>
+                </div><LuArrowUpRight aria-hidden="true"/>
+            </a>
             <nav className="fast-lanes" aria-label={t.quickActions}>
                 {shortcuts.map(shortcut => {
                     const [page,Icon,name] = shortcut;

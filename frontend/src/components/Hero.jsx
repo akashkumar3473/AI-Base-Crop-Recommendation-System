@@ -26,7 +26,7 @@ function MoreMenu({ children, close, label, closeLabel }) {
     </dialog>;
 }
 
-export default function Hero({ setPage, currentPage, pageName, user, onLogout, t, chatOpen, ...prefs }) {
+export default function Hero({ unread, setPage, currentPage, pageName, user, onLogout, t, chatOpen, ...prefs }) {
     const hi = prefs.language === 'hi';
     const [collapsed, setCollapsed] = useState(() => matchMedia('(max-width: 1050px)').matches);
     const [more,setMore] = useState(false);
@@ -98,9 +98,9 @@ export default function Hero({ setPage, currentPage, pageName, user, onLogout, t
             <div className="bar-actions">
                 {user.city && <span className="bar-location"><LuMapPin size={17}/><span>{user.city}</span></span>}
                 <Preferences {...prefs}/>
-                <button type="button" className="icon-button" aria-label={t.notifications} title={t.notifications}
+                <button type="button" className="icon-button relative" aria-label={t.notifications + (unread ? ' · '+t.unread+' '+unread : '')} title={t.notifications}
                     aria-current={currentPage==='notifications'?'page':undefined}
-                    onClick={()=>setPage('notifications')}><LuBell /></button>
+                    onClick={()=>setPage('notifications')}><LuBell />{unread>0 && <span className="absolute -right-1 -top-1 rounded-full px-1.5 text-xs font-bold bg-[var(--danger)] text-[var(--surface)]">{unread>99?'99+':unread}</span>}</button>
             </div>
         </header>
         <nav className="bottom-nav" aria-label={t.primaryNavigation}>

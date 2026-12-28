@@ -1,0 +1,28 @@
+.farm-alerts {display:grid;gap:var(--gap);overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+.farm-alerts .alert-line h2 {display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap}
+.farm-alerts .alert-line + ul {margin-top:var(--s4)}
+.farm-alerts [data-weather=true]:has(button.outline-button) .notice-indicator {background:var(--warn-bg);color:var(--warn)}
+.farm-alerts .notice-item:last-child {padding-bottom:0}
+.farm-alerts .notice-item:not(:has(.outline-button)) .notice-indicator {background:var(--soft);color:var(--muted)}
+.alert-line,.alert-picker {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s3)}
+.alert-picker {align-items:end;margin-top:var(--s4)}
+.alert-picker label {flex:1 1 16rem}
+.alert-picker :is(p,div) {flex-basis:100%;min-width:0}
+.farm-alerts label {display:grid;gap:.4rem;font-weight:600;font-size:var(--small);min-width:0}
+.farm-alerts :is(input,select) {border:1px solid var(--border);border-radius:var(--radius-sm);padding:.65rem;min-height:44px}
+.farm-alerts section a,.farm-alerts .underline {text-decoration:underline;text-underline-offset:.2em;color:var(--green);font-weight:600}
+.farm-alerts section a.primary-button {color:var(--on-primary);text-decoration:none}
+.farm-alerts [role=alert] {background:var(--warn-bg);color:var(--warn);padding:var(--s3);border-radius:var(--radius-sm)}
+.forecast-strip {display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s3);margin-top:var(--s3)}
+.forecast-strip div {padding:var(--s4);background:var(--soft);border-radius:var(--radius);font-size:var(--small)}
+.forecast-strip div:first-child {background:var(--sky-bg);color:var(--sky)}
+.forecast-strip h3 {margin:.5rem 0;font-size:var(--subtitle)}
+.water-row {display:grid;grid-template-columns:minmax(12rem,1fr) 2fr;align-items:center;gap:var(--gap);border-top:1px solid var(--line);padding-top:var(--s4);margin-top:var(--s4)}
+.water-row label {margin-top:var(--s3)}
+.water-row div+div {background:var(--tint);border-radius:var(--radius);padding:var(--s4)}
+.water-row div+div p:not(:empty) {margin-top:.5rem;font-size:var(--small)}
+@media(max-width:680px){
+    .water-row,.forecast-strip {grid-template-columns:1fr}
+    .forecast-strip div {display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:.35rem}
+    .forecast-strip h3 {margin:0;font-size:var(--body)}
+}

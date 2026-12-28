@@ -4,6 +4,7 @@ import Landing from './components/Landing';
 import { Loading } from './components/Interface';
 import { usePreference } from './preferences';
 import { useFarmWorkspace } from './useFarmWorkspace';
+import { useFarmAlerts } from './useFarmAlerts';
 import { API_URL, WEATHER_API_KEY } from './config';
 import translations from './translations';
 import { freshnessWindow, needsReview, sensorMetrics } from './components/sensorMetrics';
@@ -56,7 +57,7 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
     const [plannerStart, setPlannerStart] = useState({ key: 0 });
     const [seed, setSeed] = useState(null);
     const [historyFarm, setHistoryFarm] = useState('');
-    const farmData = useFarmWorkspace(authToken, onLogout, ['farms','calendar','history','recommendation'].includes(page));
+    const farmData = useFarmWorkspace(authToken, onLogout, true);
     const [refresh, setRefresh] = useState(0);
     const monitoring = page === 'dashboard' || page === 'sensors';
     const hi = language === 'hi';
@@ -83,7 +84,7 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
     const [sensorStatus, setSensorStatus] = useState('loading');
     const [stale, setStale] = useState(false);
     const [sensorPrefill, setSensorPrefill] = useState(null);
-    const [notifications, setNotifications] = useState([]);
+    const alerts = useFarmAlerts(farmData,hi);
     const [weather, setWeather] = useState(null);
     const [latestPrediction, setLatestPrediction] = useState(null);
     const [cropHealthCrop, setCropHealthCrop] = useState('');
@@ -219,18 +220,12 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
         navigate('recommendation');
     }
 
-    function markNotificationsAsRead(id) {
-        setNotifications((items) => items.map((item) => (
-            id === undefined || id === item.id ? { ...item, read: true } : item
-        )));
-    }
-
     const dashboard = <DashboardPage sensorData={sensorData} tankLevel={null} sensorHistory={sensorHistory}
         sensorStatus={sensorStatus} handleAnalyze={openSensorRecommendation} setPage={navigate} t={t} language={language}
         weather={weather} user={user} stale={stale} onRetry={() => {setSensorStatus('loading');setRefresh(n => n + 1);}} monitoringOnly={page === 'sensors'}
-        prediction={latestPrediction} />;
+        prediction={latestPrediction} alerts={alerts} />;
     const pages = {
-        calendar: <Cultivation hi={hi} {...farmData} seed={seed} clearSeed={() => setSeed(null)} />,
+        calendar: <Cultivation hi={hi} {...farmData} alerts={alerts} seed={seed} clearSeed={() => setSeed(null)} />,
         farms: <MyFarms onCultivate={onCultivate} language={language} user={user} {...farmData}
             onRecommend={farm => startPlan(farm)} onHistory={openHistory} />,
         profile: <ProfilePage language={language} request={farmData.request} onProfile={onProfile} />,
@@ -239,15 +234,14 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
         admin: user.is_admin && <AdminDashboard authToken={authToken} admin={admin}
             setAdmin={setAdmin} user={user} language={language} onLogout={onLogout} />,
         dashboard, sensors: dashboard,
-        notifications: <NotificationPage notifications={notifications} t={t} language={language}
-            onMarkAsRead={markNotificationsAsRead} onMarkAllAsRead={() => markNotificationsAsRead()} />,
+        notifications: <NotificationPage alerts={alerts} t={t} hi={hi} {...farmData} />,
         'crop-health': <CropHealthCheck language={language} initialCrop={cropHealthCrop} />,
         weather: <WeatherForecast city={city} language={language} />,
     };
     return (
         <div className="farm-app">
             <a className="skip-main" href="#workspace" onClick={e => {e.preventDefault();document.getElementById('workspace')?.focus();}}>{hi?'मुख्य भाग पर जाएँ':'Skip to content'}</a>
-            <Hero setPage={navigate} currentPage={tool || page} pageName={pageName} onLogout={onLogout} user={user}
+            <Hero unread={alerts.unread} setPage={navigate} currentPage={tool || page} pageName={pageName} onLogout={onLogout} user={user}
                 language={language} setLanguage={setLanguage} theme={theme} setTheme={setTheme} t={t} chatOpen={chatOpen} />
             <main id="workspace" tabIndex="-1" className="workspace-content">
                 {page !== 'recommendation' && <div key={page} className="page-enter">

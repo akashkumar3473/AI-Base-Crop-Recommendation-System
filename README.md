@@ -8,6 +8,16 @@ The platform analyzes soil nutrients, environmental conditions, crop seasons, an
 
 🚀 **Live Demo:** https://ai-base-crop-recommendation-system-swart.vercel.app/
 
+### Farm notifications and irrigation checks (Phase 2B)
+
+Open the dashboard bell, select a saved farm, search for a town or district and confirm the matching state. Repeat for other farms. Selecting a location enables a three-day [Open-Meteo](https://open-meteo.com/) outlook. Town searches and forecast coordinates go to Open-Meteo. Location preferences and read receipts stay in this browser under the farm ID. Turn off weather alerts to clear a selection. No new database tables, API keys or background delivery services are required.
+
+The open app checks every 30 minutes and on manual refresh. Calendar reminders include incomplete tasks due today or earlier in India. Marking a reminder read leaves the task open. Complete it in Crop calendar. Archived farms and ended cycles are excluded from reminders.
+
+Weather notices use app screening thresholds of 25 mm daily rain, 30 km/h maximum wind, 38°C high, 2°C low or a thunderstorm code. These are planning prompts. Check [IMD forecasts](https://mausam.imd.gov.in/responsive/agromet_adv_ser_district_level_wx_forecast.php) for official information.
+
+For an active crop, enter current root moisture in the advisory. It uses the estimated calendar stage, farm soil and irrigation details, and full-day totals for today and tomorrow. At 10 mm combined forecast rain the app asks for a rainfall check. These totals can include earlier hours. The thresholds are product defaults, not validated local prescriptions. [FAO guidance on effective rainfall](https://www.fao.org/4/x5560e/x5560e04.htm) explains why actual rainfall and root-zone conditions matter. Moisture checks are temporary. Missing forecast days prevent a positive irrigation suggestion.
+
 ---
 
 ## 🏗️ System Architecture

@@ -4,7 +4,7 @@ import { PageHeading, Loading } from './Interface';
 import StartCultivation from './StartCultivation';
 import CropCalendar, { TaskRow } from './CropCalendar';
 import GrowthTracker from './GrowthTracker';
-import { formatDate, indiaDay, shift } from './calendarTools';
+import { formatDate, shift } from './calendarTools';
 import './Cultivation.css';
 
 function DailyTasks({active, hi, today, pending, mutate, farms}) {
@@ -34,39 +34,20 @@ function DailyTasks({active, hi, today, pending, mutate, farms}) {
     </section>;
 }
 
-export default function Cultivation({ request, farms, loading, error, onRefresh, seed, clearSeed, hi }) {
-    const [data, setData] = useState(null);
-    const [failed, setFailed] = useState(false);
-    const [retry, setRetry] = useState(0);
+export default function Cultivation({ request, farms, loading, error, onRefresh, seed, clearSeed, hi, alerts }) {
+    const {calendar:data,setCalendar:setData,failed,today} = alerts;
     const [creating, setCreating] = useState(Boolean(seed));
     const [selected, setSelected] = useState('');
     const [pending, setPending] = useState(false);
     const [message, setMessage] = useState('');
     const [failure, setFailure] = useState('');
-    const [today, setToday] = useState(indiaDay);
     const alert = useRef(null);
     const busy = useRef(false);
-    useEffect(() => {
-        const controller = new AbortController();
-        request('/api/cycles', { signal: controller.signal }).then(result => {
-            if (controller.signal.aborted) return;
-            if (!Array.isArray(result.cycles) || !result.guides || !result.aliases) throw new Error();
-            setData(result);
-            setToday(result.today);
-        }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
-        return () => controller.abort();
-    }, [request,retry]);
-    useEffect(() => {
-        const tick = () => setToday(indiaDay());
-        const timer = setInterval(tick,60000);
-        document.addEventListener('visibilitychange',tick);
-        return () => { clearInterval(timer); document.removeEventListener('visibilitychange',tick); };
-    }, []);
     useEffect(() => { if (failure) alert.current?.focus(); }, [failure]);
 
     if (error || failed) return <div className="panel season-line">
         <p role="alert">{hi?'कैलेंडर लोड नहीं हुआ।':'Could not load the crop calendar.'}</p>
-        <button className="outline-button" onClick={() => {setFailed(false); setRetry(n => n+1); onRefresh();}}>{hi?'फिर कोशिश करें':'Try again'}</button>
+        <button className="outline-button" onClick={() => {alerts.refresh(); onRefresh();}}>{hi?'फिर कोशिश करें':'Try again'}</button>
     </div>;
     if (loading || !data) return <Loading label={hi?'लोड हो रहा है':'Loading calendar'}/>;
     const available = farms.filter(f => !f.archived);
