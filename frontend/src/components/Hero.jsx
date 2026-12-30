@@ -43,6 +43,7 @@ export default function Hero({ unread, setPage, currentPage, pageName, user, onL
         ['history', LuHistory, hi?'पिछली सिफारिशें':'Recommendation history'],
     ];
     const planning = [
+        ['district-insights', LuMapPin, hi?'ज़िला फसल विश्लेषण':'District Crop Insights'],
         ['soil', LuScanText, hi?'मृदा स्वास्थ्य कार्ड':'Soil card scanner'],
         ['sowing', LuCalendarDays, hi?'बुवाई योजना':'Sowing planner'],
         ['mandi', LuStore, hi?'मंडी भाव':'Mandi prices'],

@@ -17,6 +17,7 @@ const NotificationPage = lazy(() => import('./components/NotificationPage'));
 const CropRecommendation = lazy(() => import('./components/CropRecommendation'));
 const CropHealthCheck = lazy(() => import('./components/CropHealthCheck'));
 const WeatherForecast = lazy(() => import('./components/WeatherForecast'));
+const DistrictInsights = lazy(() => import('./components/DistrictInsights'));
 const AdminDashboard = lazy(() => import('./components/AdminDashboard'));
 const Cultivation = lazy(() => import('./components/Cultivation'));
 const MyFarms = lazy(() => import('./components/MyFarms'));
@@ -45,7 +46,7 @@ function verifySession(token, signal) {
     });
 }
 
-const routeNames = ['dashboard','sensors','recommendation','crop-health','notifications','weather','admin','farms','calendar','profile','history'];
+const routeNames = ['dashboard','sensors','recommendation','crop-health','notifications','weather','admin','farms','calendar','profile','history','district-insights'];
 const tools = ['soil', 'sowing', 'mandi', 'roi'];
 
 function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage, theme, setTheme, onLogout, onProfile, t, route }) {
@@ -65,6 +66,7 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
         dashboard:t.heroTitle, sensors:hi?'सेंसर निगरानी':'Sensor monitoring', recommendation:t.cropRecommendation,
         'crop-health':t.cropHealth, notifications:t.notifications, weather:t.weatherForecast, admin:hi?'एडमिन':'Admin',
         calendar:hi?'फसल कैलेंडर':'Crop calendar',
+        'district-insights':hi?'ज़िला फसल विश्लेषण':'District Crop Insights',
         farms:hi?'मेरे खेत':'My farms', profile:hi?'मेरी प्रोफ़ाइल':'My profile', history:hi?'पिछली सिफारिशें':'Recommendation history',
     }[page];
     useEffect(() => {
@@ -237,6 +239,7 @@ function FarmWorkspace({ user, authToken, admin, setAdmin, language, setLanguage
         notifications: <NotificationPage alerts={alerts} t={t} hi={hi} {...farmData} />,
         'crop-health': <CropHealthCheck language={language} initialCrop={cropHealthCrop} />,
         weather: <WeatherForecast city={city} language={language} />,
+        'district-insights': <DistrictInsights hi={hi} />,
     };
     return (
         <div className="farm-app">

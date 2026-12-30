@@ -1,0 +1,27 @@
+.district-insights { display:grid;gap:var(--gap);grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere }
+.farm-app:has(.district-insights) { transition:none }
+.farm-app:has(.district-insights) .app-rail { transition:none }
+.district-insights form,.district-insights ol,.district-evaluation { display:grid;gap:var(--s4);align-items:end }
+.district-insights form { grid-template-columns:1.2fr 1fr .85fr auto;margin-top:var(--s5) }
+.district-insights label { min-width:0;display:grid;gap:var(--s2);font-size:var(--small);font-weight:600 }
+.district-insights :is(input,select) { border:1px solid var(--border);border-radius:var(--radius-sm);padding:0 var(--s3);height:3rem;width:100%;font-weight:400 }
+.district-insights form button { min-height:3rem }
+.district-insights [role=alert] { color:var(--danger) }
+.district-insights h2+p { color:var(--muted);margin-top:.4rem }
+.district-context { margin-top:var(--s4);font-weight:600;color:var(--green) }
+.district-insights ol { grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;margin-top:var(--s4) }
+.district-insights li { display:flex;flex-direction:column;gap:var(--s3) }
+.district-insights li:first-child { background:var(--tint) }
+.district-insights li div { display:flex;align-items:center;justify-content:space-between;color:var(--green);font-weight:700 }
+.district-insights li svg { font-size:1.6rem }
+.district-insights li h3 { font-size:1.5rem;flex:1 }
+.district-insights li p,.district-evaluation { font-size:var(--small) }
+.district-evaluation { grid-template-columns:1fr auto auto;gap:var(--s6);align-items:center;background:var(--sky-bg);color:var(--sky);border-radius:var(--radius);padding:var(--pad) }
+.district-evaluation h2 { font-size:var(--subtitle) }
+.district-evaluation strong { display:block;font:750 1.4rem var(--heading) }
+@media(max-width:1200px){ .district-insights form { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+@media(max-width:740px){
+    .district-insights ol,.district-insights form { grid-template-columns:minmax(0,1fr) }
+    .district-evaluation { grid-template-columns:1fr 1fr;gap:var(--s3) }
+    .district-evaluation div:first-child { grid-column:1/-1 }
+}

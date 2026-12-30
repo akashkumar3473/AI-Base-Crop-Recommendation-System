@@ -18,6 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.security import check_password_hash, generate_password_hash, safe_join
 
 if __package__:
+    from .district_insights import routes as district_routes
     from .chatbot import CHAT_LANGUAGES, ask_crop_chatbot
     from .database import Database, INSTANCE_DIR, SENSOR_FIELDS
     from .farm_workspace import FarmWorkspace
@@ -26,6 +27,7 @@ if __package__:
     from .mandi_prices import MandiPricesUnavailable, lookup_mandi_prices
     from .ml_service import ml_service
 else:
+    from district_insights import routes as district_routes
     from chatbot import CHAT_LANGUAGES, ask_crop_chatbot
     from database import Database, INSTANCE_DIR, SENSOR_FIELDS
     from farm_workspace import FarmWorkspace
@@ -49,6 +51,7 @@ FRONTEND_DIST = os.path.abspath(
 )
 
 app = Flask(__name__, static_folder=None)
+app.register_blueprint(district_routes)
 
 CORS(app, resources={r"^/(?!api/owner/).*": {"origins": "*"}})
 
