@@ -25,17 +25,23 @@ def load():
     return pipeline
 
 
-def predict(pipeline, features):
-    if list(features) != list(pipeline.feature_names_in_):
+def predict_many(pipeline, rows):
+    frame = pd.DataFrame(rows)
+    if list(frame.columns) != list(pipeline.feature_names_in_):
         raise ValueError("Feature mismatch")
-    probabilities = pipeline.predict_proba(pd.DataFrame([features]))[0]
-    if len(probabilities) < 3 or not np.isfinite(probabilities).all():
+    probabilities = pipeline.predict_proba(frame)
+    if probabilities.shape[1] < 3 or not np.isfinite(probabilities).all():
         raise ValueError("Invalid model output")
-    return [{"crop": str(pipeline.classes_[i]), "probability": float(probabilities[i])}
-            for i in np.argsort(-probabilities, kind="stable")[:3]]
+    return [[{"crop": str(pipeline.classes_[i]), "probability": float(row[i])}
+             for i in np.argsort(-row, kind="stable")[:3]] for row in probabilities]
 
 
 if __name__ == "__main__":
     model = load()
     for line in sys.stdin:
-        print(json.dumps(predict(model, json.loads(line)), allow_nan=False), flush=True)
+        payload = json.loads(line)
+        if isinstance(payload, list):
+            result = predict_many(model, payload)
+        else:
+            result = predict_many(model, [payload])[0]
+        print(json.dumps(result, allow_nan=False), flush=True)

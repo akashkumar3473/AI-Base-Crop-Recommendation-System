@@ -15,7 +15,13 @@ $env:TEST_DISTRICT_MODEL='1'
 python -m unittest backend.tests.test_district_insights -v
 ```
 
-On Linux use `backend/district/.venv/bin/python` for the isolated interpreter. The data and environment are deliberately excluded from Git. Provision both separately on any future host. Only use the supplied trusted joblib file. The worker verifies its SHA-256 before deserialization. The pickle is about 196 MB. Allow memory for one loaded pipeline per serving Flask process. It starts on the first valid prediction and is reused with serialized requests. No new port, database or migration is needed.
+On Linux use `backend/district/.venv/bin/python` for the isolated interpreter. Use only the trusted joblib file. The worker verifies its SHA-256 before deserialization. In local inference mode the pipeline starts on the first valid prediction and is reused per Flask process.
+
+## Public deployment
+
+Keep the original CSV, pickle and isolated environment private. From the repository root run `python backend/export_district.py` with the private files and environments above installed. This uses the trained pipeline to generate `backend/district/predictions.json` with the latest profile and all six season results for each district. Regenerate and validate this file after any model or dataset change.
+
+When the private CSV is absent, Flask loads this public export once and serves its 3,912 predictions. The deployed server does not need the pickle, the full dataset or a second ML environment. No database changes are needed. The export covers only the supported district and season combinations.
 
 ## API
 

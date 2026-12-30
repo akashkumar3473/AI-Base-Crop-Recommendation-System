@@ -36,6 +36,19 @@ def profile(row):
 def catalog():
     # Season is the scenario being predicted, independent of the profile year.
     profiles, locations, seasons = {}, {}, {}
+    if not CSV.is_file():
+        # The deployed artifact contains every result from the isolated pipeline.
+        data = json.loads((ROOT / "predictions.json").read_text(encoding="utf-8"))
+        seasons = {normalized(s): s for s in data["seasons"]}
+        results = {}
+        for state, district, year, values, predictions in data["districts"]:
+            key = normalized(state), normalized(district)
+            locations.setdefault(state, set()).add(district)
+            profiles[key] = state, district, year, profile(values)
+            results[key] = predictions
+        if len(results) != 652 or len(seasons) != 6:
+            raise ValueError("Incomplete district export")
+        return profiles, {s: sorted(names) for s, names in locations.items()}, seasons, results
     with CSV.open(encoding="utf-8-sig", newline="") as source:
         for row in csv.DictReader(source):
             state, district, season = (row[k].strip() for k in ("state", "district", "season"))
@@ -50,7 +63,7 @@ def catalog():
                 profiles[key] = state, district, year, profile(row)
     if not profiles:
         raise ValueError("No historical profiles")
-    return profiles, {s: sorted(names) for s, names in locations.items()}, seasons
+    return profiles, {s: sorted(names) for s, names in locations.items()}, seasons, None
 
 
 class DistrictWorker:
@@ -107,8 +120,8 @@ def insights():
         if not isinstance(body, dict) or not all(normalized(body.get(k)) for k in ("state", "district", "season")):
             return jsonify(error="Provide state, district and season as text."), 400
     try:
-        profiles, locations, seasons = catalog()
-    except (OSError, ValueError, KeyError, AttributeError, csv.Error):
+        profiles, locations, seasons, results = catalog()
+    except (OSError, ValueError, KeyError, AttributeError, TypeError, csv.Error):
         current_app.logger.exception("District dataset unavailable")
         return jsonify(error="Historical district data unavailable."), 503
     if request.method == "GET":
@@ -116,15 +129,19 @@ def insights():
     season = seasons.get(normalized(body["season"]))
     if not season:
         return jsonify(error="Choose a season from the historical dataset."), 400
-    record = profiles.get((normalized(body["state"]), normalized(body["district"])))
+    key = normalized(body["state"]), normalized(body["district"])
+    record = profiles.get(key)
     if not record:
         return jsonify(error="District not found in this state."), 404
     state, district, year, soil = record
     if soil is None:
         return jsonify(error="The latest district profile has missing or invalid features."), 422
     try:
-        predictions = worker.predict({"season": season, **soil})
-    except (OSError, ValueError):
+        predictions = (results[key][season] if results is not None
+                       else worker.predict({"season": season, **soil}))
+        if len(predictions) != 3:
+            raise ValueError("Incomplete prediction")
+    except (OSError, ValueError, KeyError, TypeError):
         current_app.logger.exception("District pipeline unavailable")
         return jsonify(error="District model unavailable. Please try again later."), 503
     return jsonify(state=state, district=district, season=season, profile_year=year,

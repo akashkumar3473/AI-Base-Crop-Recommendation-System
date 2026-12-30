@@ -32,7 +32,9 @@ class DistrictTests(TestCase):
         district.catalog.cache_clear()
         self.addCleanup(district.catalog.cache_clear)
         self.enterContext(patch.object(district, "CSV", path))
-        self.predict = self.enterContext(patch.object(district.worker, "predict", return_value=[]))
+        self.predict = self.enterContext(patch.object(district.worker, "predict", return_value=[
+            {"crop": crop, "probability": score} for crop, score in zip(("Rice", "Maize", "Wheat"), (.6, .3, .1))
+        ]))
         self.client = client()
 
     def test_latest_profile_independent_of_requested_season(self):
@@ -58,6 +60,26 @@ class DistrictTests(TestCase):
             self.assertEqual(self.client.post(URL, json=BODY).status_code, 503)
 
 
+class ReleaseTests(TestCase):
+    def test_all_districts_served_without_worker(self):
+        district.catalog.cache_clear()
+        self.addCleanup(district.catalog.cache_clear)
+        self.enterContext(patch.object(district, "CSV", Path("absent-district.csv")))
+        predict = self.enterContext(patch.object(district.worker, "predict"))
+        _, _, seasons, results = district.catalog()
+        self.assertEqual(len(results), 652)
+        for row in results.values():
+            self.assertEqual(set(row), set(seasons.values()))
+            for top in row.values():
+                self.assertEqual(len({p["crop"] for p in top}), 3)
+                a, b, c = [p["probability"] for p in top]
+                self.assertTrue(1 >= a >= b >= c >= 0)
+        response = client().post(URL, json=BODY)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["predictions"][0]["crop"], "Arhar/Tur")
+        predict.assert_not_called()
+
+
 @skipUnless(os.getenv("TEST_DISTRICT_MODEL") == "1", "Requires local historical files and venv")
 class RealPipelineTests(TestCase):
     def test_real_pipeline_reused(self):
@@ -72,6 +94,7 @@ class RealPipelineTests(TestCase):
             self.assertEqual(res.status_code, 200, res.json)
             if process is None:
                 process = district.worker.process
+                self.assertIsNotNone(process)
             self.assertIs(process, district.worker.process)
             predictions = res.json["predictions"]
             self.assertEqual(len(set(p["crop"] for p in predictions)), 3)
